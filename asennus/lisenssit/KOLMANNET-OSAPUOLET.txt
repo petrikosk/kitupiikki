@@ -30,4 +30,4 @@ Lähdekoodi: https://github.com/uclouvain/openjpeg
 Microsoft Visual C++ -ajonaikaiset kirjastot
 --------------------------------------------
 Jaetaan Microsoftin Visual Studio -lisenssin uudelleenjakoehtojen mukaisesti
-(vc_redist / VCRUNTIME*.dll, MSVCP*.dll).
+(VCRUNTIME*.dll, MSVCP*.dll, CONCRT*.dll sovelluskansiossa).

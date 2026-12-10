@@ -89,6 +89,12 @@ jobs:
           Copy-Item "$env:OPENJPEG_DIR\bin\openjp2.dll" $dist
           windeployqt --release --compiler-runtime --no-translations "$dist\kitsas.exe"
           if ($LASTEXITCODE -ne 0) { throw "windeployqt epäonnistui" }
+          # VC++-ajonaikaiset kirjastot sovelluskansioon (app-local), ei erillistä vc_redist-asennusta
+          Remove-Item "$dist\vc_redist*.exe" -ErrorAction SilentlyContinue
+          $crt = Get-ChildItem "$env:VCToolsRedistDir\x64" -Directory -Filter 'Microsoft.VC*.CRT' | Select-Object -First 1
+          if (-not $crt) { throw "VC++ CRT -kansiota ei löytynyt ($env:VCToolsRedistDir)" }
+          Copy-Item "$($crt.FullName)\*.dll" $dist
+          Get-ChildItem $dist -Filter '*.dll' | Where-Object Name -match '^(vcruntime|msvcp|concrt)' | ForEach-Object Name
           Copy-Item LICENSE, README.md $dist
           Copy-Item asennus\lisenssit $dist -Recurse
           Compress-Archive -Path "$dist\*" -DestinationPath "dist\kitsas-${{ steps.versio.outputs.nimi }}-windows-x64.zip"
