@@ -19,7 +19,8 @@ permissions:
   contents: write
 
 env:
-  QT_VERSION: '6.12.*'
+  # aqtinstall ei vielä tue Qt 6.11–6.12:ta (Updates.xml-tarkistussumma puuttuu)
+  QT_VERSION: '6.10.3'
   OPENJPEG_VERSION: '2.5.0'
 
 jobs:
