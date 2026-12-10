@@ -1,8 +1,8 @@
 # Kitsas (oma build, MCP) – julkaisu Windowsille ja Fedoralle
 #
 # - windows: Qt 6 + MSVC, windeployqt, zip ja Inno Setup -asennusohjelma
-#   (asennus/kitsas-mcp.iss)
-# - fedora:  RPM-paketti Fedora-kontissa (asennus/kitsas-mcp.spec)
+#   (asennus/kitsas.iss)
+# - fedora:  RPM-paketti Fedora-kontissa (asennus/kitsas.spec)
 # - release: kun puskettu tagi alkaa "v" (esim. v1.0-mcp), kokoaa tiedostot
 #   GitHub-releaseen
 #
@@ -90,7 +90,7 @@ jobs:
           windeployqt --release --compiler-runtime --no-translations "$dist\kitsas.exe"
           if ($LASTEXITCODE -ne 0) { throw "windeployqt epäonnistui" }
           Copy-Item LICENSE $dist
-          Compress-Archive -Path "$dist\*" -DestinationPath "dist\Kitsas-MCP-${{ steps.versio.outputs.nimi }}-windows-x64.zip"
+          Compress-Archive -Path "$dist\*" -DestinationPath "dist\kitsas-${{ steps.versio.outputs.nimi }}-windows-x64.zip"
 
       - name: Asennusohjelma (Inno Setup)
         shell: pwsh
@@ -104,7 +104,7 @@ jobs:
             $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" | Select-Object -First 1
           }
           $exe = if ($iscc.Source) { $iscc.Source } else { $iscc.FullName }
-          & $exe "/DAppVersion=${{ steps.versio.outputs.nimi }}" "/DSourceDir=$PWD\dist\Kitsas" "/DOutputDir=$PWD\dist" asennus\kitsas-mcp.iss
+          & $exe "/DAppVersion=${{ steps.versio.outputs.nimi }}" "/DSourceDir=$PWD\dist\Kitsas" "/DOutputDir=$PWD\dist" asennus\kitsas.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup epäonnistui" }
 
       - name: Artefakti
@@ -140,22 +140,22 @@ jobs:
           echo "ver=$v" >> "$GITHUB_OUTPUT"
 
       - name: Riippuvuudet
-        run: dnf -y builddep asennus/kitsas-mcp.spec --define "ver ${{ steps.versio.outputs.ver }}"
+        run: dnf -y builddep asennus/kitsas.spec --define "ver ${{ steps.versio.outputs.ver }}"
 
       - name: Lähdepaketti
         run: |
           ver="${{ steps.versio.outputs.ver }}"
           rpmdev-setuptree
-          tar --exclude=.git --transform "s,^\.,kitsas-mcp-$ver," \
-              -czf ~/rpmbuild/SOURCES/kitsas-mcp-$ver.tar.gz .
+          tar --exclude=.git --transform "s,^\.,kitsas-$ver," \
+              -czf ~/rpmbuild/SOURCES/kitsas-$ver.tar.gz .
 
       - name: RPM
         run: |
-          rpmbuild -bb asennus/kitsas-mcp.spec \
+          rpmbuild -bb asennus/kitsas.spec \
             --define "ver ${{ steps.versio.outputs.ver }}" --define "rel 1" \
             --define "_smp_mflags -j$(nproc)"
           mkdir -p dist
-          find ~/rpmbuild/RPMS -name 'kitsas-mcp-*.rpm' ! -name '*debug*' -exec cp {} dist/ \;
+          find ~/rpmbuild/RPMS -name 'kitsas-*.rpm' ! -name '*debug*' -exec cp {} dist/ \;
           ls -l dist
 
       - name: Artefakti
@@ -183,19 +183,19 @@ jobs:
             dist/*-asennus.exe
             dist/*.zip
             dist/*.rpm
-          name: Kitsas MCP ${{ github.ref_name }}
+          name: Kitsas ${{ github.ref_name }}
           body: |
             Kitsas-kirjanpito-ohjelman oma build, jossa on sisäänrakennettu MCP-palvelin
             tekoälyavustajia varten (haara mcp-server). Ei virallinen Kitsas Oy:n julkaisu.
 
-            **Windows:** aja Kitsas-MCP-…-asennus.exe. Se asentuu omaan kansioonsa
-            ("Kitsas MCP") eikä korvaa virallista Kitsasta. Asetukset ja
-            pilvikirjautuminen ovat yhteiset. Vaihtoehtoisesti pura zip ja käynnistä kitsas.exe.
+            **Windows:** aja kitsas-…-asennus.exe. Jos koneella on virallinen Kitsas,
+            poista se ensin. Asetukset ja pilvikirjautuminen säilyvät.
+            Vaihtoehtoisesti pura zip ja käynnistä kitsas.exe.
             Asennusohjelmaa ei ole allekirjoitettu, joten Windows SmartScreen
             varoittaa ensimmäisellä kerralla (Lisätietoja → Suorita silti).
 
-            **Fedora:** `sudo dnf install ./kitsas-mcp-*.rpm`. Komento on `kitsas-mcp`,
-            ja sovellusvalikkoon tulee "Kitsas MCP". Paketti on käännetty uusimmalle
+            **Fedora:** `sudo dnf install ./kitsas-*.rpm`. Komento on `kitsas`,
+            ja sovellusvalikkoon tulee Kitsas. Paketti on käännetty uusimmalle
             Fedoralle, ja Qt-riippuvuudet tulevat Fedoran omista paketeista.
 
             MCP otetaan käyttöön Kitsaksen asetuksista (MCP-yhteys).

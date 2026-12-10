@@ -1,16 +1,15 @@
-# Kitsas MCP (oma build) – Fedora RPM
+# Kitsas (MCP-build) – Fedora RPM
 #
 # Käännös (CI tekee tämän Fedora-kontissa):
-#   git archive --prefix=kitsas-mcp-$VER/ -o ~/rpmbuild/SOURCES/kitsas-mcp-$VER.tar.gz HEAD
-#   rpmbuild -bb asennus/kitsas-mcp.spec --define "ver $VER" --define "rel 1"
+#   git archive --prefix=kitsas-$VER/ -o ~/rpmbuild/SOURCES/kitsas-$VER.tar.gz HEAD
+#   rpmbuild -bb asennus/kitsas.spec --define "ver $VER" --define "rel 1"
 #
-# Paketti asentaa ohjelman nimellä kitsas-mcp, joten se ei törmää virallisen
-# Kitsaksen asennukseen (AppImage/Flatpak). Ei virallinen Kitsas Oy:n julkaisu.
+# Ei virallinen Kitsas Oy:n julkaisu; virallinen Kitsas jaetaan omaa kanavaansa.
 
 %{!?ver: %global ver 0.0.0}
 %{!?rel: %global rel 1}
 
-Name:           kitsas-mcp
+Name:           kitsas
 Version:        %{ver}
 Release:        %{rel}%{?dist}
 Summary:        Kitsas-kirjanpito-ohjelma, jossa on MCP-palvelin tekoälyavustajia varten
@@ -54,32 +53,20 @@ cd build
 %make_build
 
 %install
-install -Dm0755 build/kitsas %{buildroot}%{_bindir}/kitsas-mcp
-install -Dm0644 kitsas.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/kitsas-mcp.svg
-install -Dm0644 kitsas.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/kitsas-mcp.png
-mkdir -p %{buildroot}%{_datadir}/applications
-cat > %{buildroot}%{_datadir}/applications/kitsas-mcp.desktop <<'EOF'
-[Desktop Entry]
-Type=Application
-Name=Kitsas MCP
-GenericName=Kirjanpito
-Comment=Kitsas-kirjanpito MCP-palvelimella (oma build)
-Exec=kitsas-mcp %F
-Icon=kitsas-mcp
-Terminal=false
-Categories=Office;Finance;Qt;
-MimeType=application/vnd.sqlite3;
-EOF
-desktop-file-validate %{buildroot}%{_datadir}/applications/kitsas-mcp.desktop
+install -Dm0755 build/kitsas %{buildroot}%{_bindir}/kitsas
+install -Dm0644 kitsas.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/kitsas.svg
+install -Dm0644 kitsas.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/kitsas.png
+install -Dm0644 kitsas.desktop %{buildroot}%{_datadir}/applications/kitsas.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/kitsas.desktop
 
 %files
 %license LICENSE
 %doc README.md kitsas/mcp/SUUNNITELMA.md
-%{_bindir}/kitsas-mcp
-%{_datadir}/applications/kitsas-mcp.desktop
-%{_datadir}/icons/hicolor/scalable/apps/kitsas-mcp.svg
-%{_datadir}/icons/hicolor/256x256/apps/kitsas-mcp.png
+%{_bindir}/kitsas
+%{_datadir}/applications/kitsas.desktop
+%{_datadir}/icons/hicolor/scalable/apps/kitsas.svg
+%{_datadir}/icons/hicolor/256x256/apps/kitsas.png
 
 %changelog
-* Thu Dec 10 2026 Kitsas MCP <noreply@github.com> - %{ver}-%{rel}
+* Thu Dec 10 2026 petrikosk <noreply@github.com> - %{ver}-%{rel}
 - Automaattinen käännös GitHub Actionsissa
