@@ -46,7 +46,8 @@ QString uusiToken()
     return t;
 }
 
-bool salliKirjoitus() { return s()->value("MCP/SalliKirjoitus", false).toBool(); }
+// Oletuksena päällä: jokainen muutos hyväksytään joka tapauksessa vahvistusikkunassa.
+bool salliKirjoitus() { return s()->value("MCP/SalliKirjoitus", true).toBool(); }
 void asetaSalliKirjoitus(bool salli) { s()->setValue("MCP/SalliKirjoitus", salli); }
 
 // Vahvistus on pakollinen kaikille MCP:n kautta tehtäville muutoksille; asetusta ei voi ohittaa

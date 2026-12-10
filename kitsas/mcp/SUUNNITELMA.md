@@ -128,7 +128,8 @@ Kirjoituksen turvamekanismit (kaikki kirjoittavat työkalut):
 5. Ennen tallennusta alkuperäinen data tallennetaan JSON-varmuuskopioksi
    (`AppDataLocation/mcp-budjetit/…` ja `AppDataLocation/mcp-varmuuskopiot/…`). Tallennuksen
    jälkeen data luetaan takaisin ja tarkistetaan.
-6. Kirjoitustyökalut näkyvät vain, kun "Salli avustajan ehdottaa muutoksia" on päällä. Myös
+6. Kirjoitustyökalut toimivat, kun "Salli avustajan ehdottaa muutoksia" on päällä (oletuksena
+   päällä, koska jokainen muutos hyväksytään vahvistusikkunassa; käyttäjä voi kytkeä pois). Myös
    käyttäjän oikeudet (`YhteysModel`) tarkistetaan.
 7. Jokainen työkalukutsu kirjataan lokiin (`qInfo`).
 
