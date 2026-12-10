@@ -1,0 +1,109 @@
+# Kitsas (oma build, MCP) – Windows-julkaisu
+#
+# Kääntää Kitsaksen Windowsille (Qt 6 + MSVC), paketoi sen windeployqt:llä
+# zip-tiedostoksi ja
+#  - tallentaa zipin ajon artefaktiksi (jokainen mcp-server-haaran pusku) ja
+#  - luo GitHub-releasen, kun puskettu tagi alkaa "v" (esim. v5.11.0-mcp1).
+# Ajon voi käynnistää myös käsin (Actions → Windows release → Run workflow).
+
+name: Windows release
+
+on:
+  push:
+    branches: [mcp-server]
+    tags: ['v*']
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  QT_VERSION: '6.12.*'
+  OPENJPEG_VERSION: '2.5.0'
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: 'qtwebengine qtpdf qtpositioning qtwebchannel qt5compat'
+          cache: true
+
+      - name: MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: OpenJPEG
+        shell: pwsh
+        run: |
+          $v = "${{ env.OPENJPEG_VERSION }}"
+          $zip = "$env:RUNNER_TEMP\openjpeg.zip"
+          Invoke-WebRequest "https://github.com/uclouvain/openjpeg/releases/download/v$v/openjpeg-v$v-windows-x64.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\openjpeg"
+          $dir = Get-ChildItem "$env:RUNNER_TEMP\openjpeg" -Directory -Recurse |
+                 Where-Object { Test-Path (Join-Path $_.FullName 'lib\openjp2.lib') } | Select-Object -First 1
+          if (-not $dir) { throw "openjp2.lib ei löytynyt" }
+          "OPENJPEG_DIR=$($dir.FullName)" >> $env:GITHUB_ENV
+
+      - name: Versio
+        id: versio
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") { $n = "${{ github.ref_name }}" }
+          else { $n = "${{ github.ref_name }}-$("${{ github.sha }}".Substring(0,7))" }
+          $n = $n -replace '[^A-Za-z0-9._-]', '-'
+          "nimi=$n" >> $env:GITHUB_OUTPUT
+
+      - name: Käännös
+        shell: cmd
+        run: |
+          mkdir build
+          cd build
+          qmake ..\kitsas\kitsas.pro "CONFIG+=release" "QMAKE_CXXFLAGS+=/MP"
+          if errorlevel 1 exit /b 1
+          nmake
+          if errorlevel 1 exit /b 1
+
+      - name: Paketointi
+        shell: pwsh
+        run: |
+          $dist = "dist\Kitsas"
+          New-Item -ItemType Directory -Force $dist | Out-Null
+          Copy-Item build\release\kitsas.exe $dist
+          Copy-Item "$env:OPENJPEG_DIR\bin\openjp2.dll" $dist
+          windeployqt --release --compiler-runtime --no-translations "$dist\kitsas.exe"
+          if ($LASTEXITCODE -ne 0) { throw "windeployqt epäonnistui" }
+          Copy-Item LICENSE $dist
+          Compress-Archive -Path "$dist\*" -DestinationPath "dist\Kitsas-MCP-${{ steps.versio.outputs.nimi }}-windows-x64.zip"
+
+      - name: Artefakti
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kitsas-MCP-${{ steps.versio.outputs.nimi }}-windows-x64
+          path: dist/*.zip
+          retention-days: 30
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          name: Kitsas MCP ${{ github.ref_name }}
+          body: |
+            Kitsas-kirjanpito-ohjelman oma build, jossa on sisäänrakennettu MCP-palvelin
+            tekoälyavustajia varten (haara mcp-server). Ei virallinen Kitsas Oy:n julkaisu.
+
+            Asennus: pura zip ja käynnistä kitsas.exe. MCP otetaan käyttöön
+            Kitsaksen asetuksista (MCP-yhteys).
