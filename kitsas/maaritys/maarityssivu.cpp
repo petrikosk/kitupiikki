@@ -57,6 +57,7 @@
 #include "ui_oletustilimaaritys.h"
 
 #include <QDebug>
+#include "mcp/mcpmaaritys.h"
 #include <QSizePolicy>
 
 MaaritysSivu::MaaritysSivu() :
@@ -90,6 +91,7 @@ MaaritysSivu::MaaritysSivu() :
     lisaaSivu(tr("Tilinpäätöksen malli"), LIITETIETOKAAVA,"tilinpaatos", QIcon(":/pic/tekstisivu.png"));
     lisaaSivu(tr("Tilikartan päivitys"), PAIVITYS, "paivitys", QIcon(":/pic/paivita.png"),"paivita");
     lisaaSivu(tr("Lisäpalvelut"), LISAPALVELUT, "lisapalvelut", QIcon(":/pic/palat.svg"),"ekstrat");
+    lisaaSivu(tr("MCP-yhteys"), MCP, "mcp", QIcon(":/pic/computer-mainframe.png"), "mcp");
 
 
     // connect( lista, SIGNAL(currentItemChanged(QListWidgetItem*,QListWidgetItem*)), this, SLOT(valitseSivu(QListWidgetItem*)));
@@ -269,6 +271,8 @@ void MaaritysSivu::valitseSivu(QListWidgetItem *item)
         nykyinen = new PalkkatiliMaaritys;
     else if(sivu == LISAPALVELUT)
         nykyinen = new LisaPalvelutMaaritys;
+    else if(sivu == MCP)
+        nykyinen = new McpMaaritys;
     else
         nykyinen = new Perusvalinnat;   // Tilipäinen
 

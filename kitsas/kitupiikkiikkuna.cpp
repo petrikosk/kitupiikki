@@ -74,6 +74,7 @@
 #include <QtWebEngineWidgets/QWebEngineView>
 
 #include "versio.h"
+#include "mcp/mcppalvelin.h"
 
 KitupiikkiIkkuna::KitupiikkiIkkuna(QWidget *parent) : QMainWindow(parent),
     tallennettuWidget_( new TallennettuWidget(this)),
@@ -177,6 +178,8 @@ KitupiikkiIkkuna::KitupiikkiIkkuna(QWidget *parent) : QMainWindow(parent),
     toolbar->setContextMenuPolicy(Qt::PreventContextMenu);
 
     LaskunToimittaja::luoInstanssi(this);   // Alustetaan laskujen toimittaja
+
+    McpPalvelin::instanssi()->paivitaAsetuksista();   // MCP-palvelin (oma build)
 
     connect( kp()->pilvi(), &PilviModel::kirjauduttu, this, &KitupiikkiIkkuna::paivitaAktiivisuudet);
 }
