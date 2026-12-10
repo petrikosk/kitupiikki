@@ -41,7 +41,6 @@ private:
     QSpinBox* portti_;
     QLineEdit* token_;
     QCheckBox* salliKirjoitus_;
-    QCheckBox* vaadiVahvistus_;
     QLabel* tila_;
     QPlainTextEdit* claudeCode_;
     QPlainTextEdit* claudeDesktop_;

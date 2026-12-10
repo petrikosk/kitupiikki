@@ -1025,10 +1025,6 @@ public:
                     return;
                 }
 
-                if( !McpAsetukset::vaadiVahvistus()) {
-                    tallenna(k);
-                    return;
-                }
 
                 // Dialogi sulkeutuu itsestään hyvissä ajoin ennen palvelimen 120 s aikarajaa
                 const qint64 jaljella = PALVELIMEN_AIKARAJA_MS - k->kello.elapsed();

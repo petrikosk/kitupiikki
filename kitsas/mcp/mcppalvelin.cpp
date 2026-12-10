@@ -41,8 +41,10 @@ const char* OHJEET =
     "Tilikausi annetaan sen alkupäivällä tai millä tahansa kauden päivällä. "
     "Tilinumerot ovat suomalaisen tilikartan mukaisia: 1... vastaavaa, 2... vastattavaa, "
     "3... ja suuremmat tulostilejä. Aloita kutsumalla kirjanpito_tiedot. "
-    "Budjetin kirjoitus tehdään aina ensin kuivaharjoituksena; tallennus vaatii "
-    "käyttäjän hyväksynnän Kitsaksessa.";
+    "Kaikki muutokset (budjetti, erien kohdistus, tositteiden korjaus, korjaustositteet) "
+    "tehdään ensin kuivaharjoituksena; näytä muutokset käyttäjälle. Varsinainen tallennus "
+    "vaatii aina käyttäjän hyväksynnän Kitsaksen omassa vahvistusikkunassa. "
+    "Tase-erien selvittelyyn: tase_erat ja eran_viennit; virheiden etsintään: tarkasta_kirjanpito.";
 
 bool vakioaikainenVertailu(const QByteArray& a, const QByteArray& b)
 {
@@ -90,6 +92,9 @@ McpPalvelin::McpPalvelin(QObject *parent) : QObject(parent)
     rekisteroiSaldoTyokalut(tyokalut_);
     rekisteroiTositeTyokalut(tyokalut_);
     rekisteroiBudjettiTyokalut(tyokalut_);
+    rekisteroiEraTyokalut(tyokalut_);
+    rekisteroiTarkastusTyokalut(tyokalut_);
+    rekisteroiKorjausTyokalut(tyokalut_);
 }
 
 McpPalvelin::~McpPalvelin()

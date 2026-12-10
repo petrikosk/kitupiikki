@@ -66,12 +66,14 @@ McpMaaritys::McpMaaritys()
     lomake->addRow(tr("Tila"), tila_);
     leiska->addWidget(palvelin);
 
-    QGroupBox* kirjoitus = new QGroupBox(tr("Budjetin kirjoitus"));
+    QGroupBox* kirjoitus = new QGroupBox(tr("Kirjanpidon muuttaminen"));
     QVBoxLayout* kLeiska = new QVBoxLayout(kirjoitus);
-    salliKirjoitus_ = new QCheckBox(tr("Salli avustajan tallentaa budjetteja käynnissä oleville ja tuleville tilikausille"));
-    vaadiVahvistus_ = new QCheckBox(tr("Näytä muutokset ja kysy hyväksyntä ennen jokaista tallennusta (suositus)"));
+    salliKirjoitus_ = new QCheckBox(tr("Salli avustajan ehdottaa muutoksia (budjetit, tase-erien selvittely, virheiden korjaus)"));
     kLeiska->addWidget(salliKirjoitus_);
-    kLeiska->addWidget(vaadiVahvistus_);
+    QLabel* vahvistusInfo = new QLabel(tr("Jokainen muutos näytetään Kitsaksessa vahvistusikkunassa, ja se tallennetaan vain, "
+                                         "jos hyväksyt sen. Vahvistusta ei voi ohittaa."));
+    vahvistusInfo->setWordWrap(true);
+    kLeiska->addWidget(vahvistusInfo);
     leiska->addWidget(kirjoitus);
 
     QGroupBox* ohjeet = new QGroupBox(tr("Yhdistäminen"));
@@ -105,11 +107,7 @@ McpMaaritys::McpMaaritys()
     connect(kopioiDesktop, &QPushButton::clicked, this, [this] { kopioi(claudeDesktop_->toPlainText()); });
 
     connect(kaytossa_, &QCheckBox::toggled, this, [this] { emit tallennaKaytossa(onkoMuokattu()); });
-    connect(salliKirjoitus_, &QCheckBox::toggled, this, [this](bool on) {
-        vaadiVahvistus_->setEnabled(on);
-        emit tallennaKaytossa(onkoMuokattu());
-    });
-    connect(vaadiVahvistus_, &QCheckBox::toggled, this, [this] { emit tallennaKaytossa(onkoMuokattu()); });
+    connect(salliKirjoitus_, &QCheckBox::toggled, this, [this] { emit tallennaKaytossa(onkoMuokattu()); });
     connect(portti_, &QSpinBox::valueChanged, this, [this] {
         paivitaOhjeet();
         emit tallennaKaytossa(onkoMuokattu());
@@ -123,8 +121,6 @@ bool McpMaaritys::nollaa()
     portti_->setValue(McpAsetukset::portti());
     token_->setText(McpAsetukset::token());
     salliKirjoitus_->setChecked(McpAsetukset::salliKirjoitus());
-    vaadiVahvistus_->setChecked(McpAsetukset::vaadiVahvistus());
-    vaadiVahvistus_->setEnabled(salliKirjoitus_->isChecked());
     paivitaOhjeet();
     paivitaTila();
     return true;
@@ -135,7 +131,6 @@ bool McpMaaritys::tallenna()
     McpAsetukset::asetaKaytossa(kaytossa_->isChecked());
     McpAsetukset::asetaPortti(portti_->value());
     McpAsetukset::asetaSalliKirjoitus(salliKirjoitus_->isChecked());
-    McpAsetukset::asetaVaadiVahvistus(vaadiVahvistus_->isChecked());
     McpPalvelin::instanssi()->paivitaAsetuksista();
     paivitaTila();
     emit tallennaKaytossa(false);
@@ -146,8 +141,7 @@ bool McpMaaritys::onkoMuokattu()
 {
     return kaytossa_->isChecked() != McpAsetukset::kaytossa()
         || portti_->value() != McpAsetukset::portti()
-        || salliKirjoitus_->isChecked() != McpAsetukset::salliKirjoitus()
-        || vaadiVahvistus_->isChecked() != McpAsetukset::vaadiVahvistus();
+        || salliKirjoitus_->isChecked() != McpAsetukset::salliKirjoitus();
 }
 
 void McpMaaritys::paivitaTila()

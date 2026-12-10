@@ -68,5 +68,8 @@ void rekisteroiKirjanpitoTyokalut(QList<McpTyokalu*>& lista);
 void rekisteroiSaldoTyokalut(QList<McpTyokalu*>& lista);
 void rekisteroiTositeTyokalut(QList<McpTyokalu*>& lista);
 void rekisteroiBudjettiTyokalut(QList<McpTyokalu*>& lista);
+void rekisteroiEraTyokalut(QList<McpTyokalu*>& lista);
+void rekisteroiTarkastusTyokalut(QList<McpTyokalu*>& lista);
+void rekisteroiKorjausTyokalut(QList<McpTyokalu*>& lista);
 
 #endif // MCPTYOKALU_H

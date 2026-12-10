@@ -11,7 +11,8 @@ HEADERS += \
     $$PWD/mcppalvelin.h \
     $$PWD/mcpmaaritys.h \
     $$PWD/budjettimuutos.h \
-    $$PWD/mcpvahvistusdialogi.h
+    $$PWD/mcpvahvistusdialogi.h \
+    $$PWD/tositemuokkaus.h
 
 SOURCES += \
     $$PWD/mcpkutsu.cpp \
@@ -21,7 +22,11 @@ SOURCES += \
     $$PWD/mcpmaaritys.cpp \
     $$PWD/budjettimuutos.cpp \
     $$PWD/mcpvahvistusdialogi.cpp \
+    $$PWD/tositemuokkaus.cpp \
     $$PWD/tyokalut/kirjanpitotyokalut.cpp \
     $$PWD/tyokalut/saldotyokalut.cpp \
     $$PWD/tyokalut/tositetyokalut.cpp \
-    $$PWD/tyokalut/budjettityokalut.cpp
+    $$PWD/tyokalut/budjettityokalut.cpp \
+    $$PWD/tyokalut/eratyokalut.cpp \
+    $$PWD/tyokalut/tarkastustyokalut.cpp \
+    $$PWD/tyokalut/korjaustyokalut.cpp

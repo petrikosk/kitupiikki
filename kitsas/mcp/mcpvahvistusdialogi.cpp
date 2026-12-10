@@ -11,6 +11,8 @@
 #include "db/kirjanpito.h"
 
 #include <QApplication>
+#include <QBrush>
+#include <QColor>
 #include <QDialogButtonBox>
 #include <QFont>
 #include <QHeaderView>
@@ -24,26 +26,6 @@
 #include <memory>
 
 namespace {
-
-QString euroa(qlonglong sentit)
-{
-    return QLocale().toString(sentit / 100.0, 'f', 2) + QStringLiteral(" €");
-}
-
-QTableWidgetItem* lukuSolu(qlonglong sentit, bool etumerkki = false)
-{
-    QString teksti = euroa(sentit);
-    if( etumerkki && sentit > 0)
-        teksti.prepend('+');
-    QTableWidgetItem* item = new QTableWidgetItem(teksti);
-    item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    return item;
-}
-
-QTableWidgetItem* tekstiSolu(const QString& teksti)
-{
-    return new QTableWidgetItem(teksti);
-}
 
 QWidget* emoikkuna()
 {
@@ -66,12 +48,15 @@ QWidget* emoikkuna()
 
 } // namespace
 
-void McpVahvistusDialogi::kysyBudjetti(const QString &kirjanpito, const QString &tilikausi,
-                                       BudjettiMuutos::Tila tila, const BudjettiMuutos &muutos,
-                                       std::function<void (bool)> vastaus, int aikarajaSekuntia)
+QString McpVahvistusDialogi::euroa(qlonglong sentit)
+{
+    return QLocale().toString(sentit / 100.0, 'f', 2) + QStringLiteral(" €");
+}
+
+void McpVahvistusDialogi::kysy(const McpVahvistus &vahvistus, std::function<void (bool)> vastaus, int aikarajaSekuntia)
 {
     QWidget* parent = emoikkuna();
-    McpVahvistusDialogi* dlg = new McpVahvistusDialogi(parent, kirjanpito, tilikausi, tila, muutos, aikarajaSekuntia);
+    McpVahvistusDialogi* dlg = new McpVahvistusDialogi(parent, vahvistus, aikarajaSekuntia);
     dlg->setAttribute(Qt::WA_DeleteOnClose);
 
     // Vastaus tasan kerran: hyväksyntä, hylkäys, X-painike, Esc, aikaraja tai tuhoutuminen
@@ -90,7 +75,7 @@ void McpVahvistusDialogi::kysyBudjetti(const QString &kirjanpito, const QString 
     QObject::connect(dlg, &QObject::destroyed, qApp, [vastaaKerran]() {
         vastaaKerran(false);
     });
-    // Jos kirjanpito vaihtuu dialogin aikana, tallennus perutaan
+    // Jos kirjanpito vaihtuu dialogin aikana, muutos perutaan
     QObject::connect(kp(), &Kirjanpito::tietokantaVaihtui, dlg, &QDialog::reject);
 
     if( parent && parent->isMinimized())
@@ -102,77 +87,35 @@ void McpVahvistusDialogi::kysyBudjetti(const QString &kirjanpito, const QString 
     QApplication::alert(dlg);
 }
 
-McpVahvistusDialogi::McpVahvistusDialogi(QWidget *parent, const QString &kirjanpito, const QString &tilikausi,
-                                         BudjettiMuutos::Tila tila, const BudjettiMuutos &muutos,
-                                         int aikarajaSekuntia)
-    : QDialog(parent), jaljella_(qMax(1, aikarajaSekuntia))
+void McpVahvistusDialogi::kysyBudjetti(const QString &kirjanpito, const QString &tilikausi,
+                                       BudjettiMuutos::Tila tila, const BudjettiMuutos &muutos,
+                                       std::function<void (bool)> vastaus, int aikarajaSekuntia)
 {
-    setWindowTitle(tr("Vahvista budjetin tallennus (MCP)"));
-    setWindowFlag(Qt::WindowStaysOnTopHint, true);
-    setWindowFlag(Qt::WindowContextHelpButtonHint, false);
-    resize(820, 560);
-
-    QVBoxLayout* leiska = new QVBoxLayout(this);
-
-    QLabel* otsikko = new QLabel(
-        tr("<b>Tekoälyavustaja pyytää tallentamaan budjetin MCP-yhteyden kautta.</b><br>"
-           "Tarkista muutokset. Budjetti tallennetaan vain, jos valitset <i>Tallenna budjetti</i>."));
-    otsikko->setWordWrap(true);
-    leiska->addWidget(otsikko);
-
-    const QString tilaTeksti = tila == BudjettiMuutos::Korvaa
-        ? tr("<span style='color:#b00000'><b>Korvaa</b>: koko tilikauden nykyinen budjetti korvataan alla olevilla riveillä "
-             "(rivit, joita ei ole annettu, poistetaan).</span>")
-        : tr("<b>Yhdistä</b>: vain alla luetellut rivit muuttuvat, muu budjetti säilyy ennallaan.");
-
-    QLabel* tiedot = new QLabel(
-        tr("<table>"
-           "<tr><td>Kirjanpito:&nbsp;</td><td><b>%1</b></td></tr>"
-           "<tr><td>Tilikausi:&nbsp;</td><td><b>%2</b></td></tr>"
-           "<tr><td>Tallennustapa:&nbsp;</td><td>%3</td></tr>"
-           "<tr><td>Muutettuja rivejä:&nbsp;</td><td><b>%4</b></td></tr>"
-           "</table>")
-            .arg(kirjanpito.toHtmlEscaped(), tilikausi.toHtmlEscaped(), tilaTeksti,
-                 QString::number(muutos.muutokset().size())));
-    tiedot->setTextFormat(Qt::RichText);
-    tiedot->setWordWrap(true);
-    leiska->addWidget(tiedot);
-
-    // Muutostaulukko
-    const QList<BudjettiMuutos::Muutos> muutokset = muutos.muutokset();
-    QTableWidget* taulu = new QTableWidget(static_cast<int>(muutokset.size()), 6, this);
-    taulu->setHorizontalHeaderLabels({tr("Tili"), tr("Tilin nimi"), tr("Kohdennus"),
-                                      tr("Vanha"), tr("Uusi"), tr("Muutos")});
-    taulu->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    taulu->setSelectionBehavior(QAbstractItemView::SelectRows);
-    taulu->verticalHeader()->hide();
-    taulu->setAlternatingRowColors(true);
-    for(int i = 0; i < muutokset.size(); i++) {
-        const BudjettiMuutos::Muutos& m = muutokset.at(i);
-        QTableWidgetItem* tiliSolu = tekstiSolu(QString::number(m.tili));
-        tiliSolu->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        taulu->setItem(i, 0, tiliSolu);
-        taulu->setItem(i, 1, tekstiSolu(m.tilinNimi));
-        taulu->setItem(i, 2, tekstiSolu(m.kohdennus == 0 && m.kohdennuksenNimi.isEmpty()
-                                         ? tr("Yleinen") : m.kohdennuksenNimi));
-        taulu->setItem(i, 3, lukuSolu(m.vanha));
-        taulu->setItem(i, 4, lukuSolu(m.uusi));
-        taulu->setItem(i, 5, lukuSolu(m.erotus(), true));
-        if( m.uusi == 0) {
-            // Poistuva rivi korostetaan
-            taulu->item(i, 4)->setText(tr("poistetaan"));
-            for(int s = 0; s < 6; s++) {
-                QFont f = taulu->item(i, s)->font();
-                f.setStrikeOut(s != 4);
-                taulu->item(i, s)->setFont(f);
-            }
-        }
+    McpVahvistus v;
+    v.ikkunanOtsikko = tr("Vahvista budjetin tallennus (MCP)");
+    v.johdanto = tr("<b>Tekoälyavustaja pyytää tallentamaan budjetin MCP-yhteyden kautta.</b><br>"
+                    "Tarkista muutokset. Budjetti tallennetaan vain, jos valitset <i>Tallenna budjetti</i>.");
+    v.tiedot = {
+        {tr("Kirjanpito"), kirjanpito},
+        {tr("Tilikausi"), tilikausi},
+        {tr("Tallennustapa"), tila == BudjettiMuutos::Korvaa
+              ? tr("KORVAA: koko tilikauden nykyinen budjetti korvataan (rivit, joita ei ole annettu, poistetaan)")
+              : tr("Yhdistä: vain luetellut rivit muuttuvat, muu budjetti säilyy")},
+        {tr("Muutettuja rivejä"), QString::number(muutos.muutokset().size())}
+    };
+    v.sarakkeet = {tr("Tili"), tr("Tilin nimi"), tr("Kohdennus"), tr("Vanha"), tr("Uusi"), tr("Muutos")};
+    v.oikealleSarakkeet = {0, 3, 4, 5};
+    for(const BudjettiMuutos::Muutos& m : muutos.muutokset()) {
+        const qlonglong ero = m.erotus();
+        v.rivit.append({ QString::number(m.tili), m.tilinNimi,
+                         m.kohdennus == 0 && m.kohdennuksenNimi.isEmpty() ? tr("Yleinen") : m.kohdennuksenNimi,
+                         euroa(m.vanha),
+                         m.uusi == 0 ? tr("poistetaan") : euroa(m.uusi),
+                         (ero > 0 ? QStringLiteral("+") : QString()) + euroa(ero) });
+        v.tyylit.append(m.uusi == 0 ? McpVahvistus::Poistetaan
+                        : m.vanha == 0 ? McpVahvistus::Lisataan : McpVahvistus::Muutetaan);
     }
-    taulu->resizeColumnsToContents();
-    taulu->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    leiska->addWidget(taulu, 1);
 
-    // Kokonaissummat
     const BudjettiMuutos::Summat ennen = muutos.summatEnnen();
     const BudjettiMuutos::Summat jalkeen = muutos.summatJalkeen();
     auto summaRivi = [](const QString& nimi, qlonglong e, qlonglong j, bool lihava = false) {
@@ -193,15 +136,99 @@ McpVahvistusDialogi::McpVahvistusDialogi(QWidget *parent, const QString &kirjanp
     summaHtml += QStringLiteral("</table>");
     summaHtml += tr("<small>Kitsaksen budjetissa tulot ovat positiivisia ja menot negatiivisia; "
                     "tulos on kaikkien rivien summa. Summat koskevat koko tilikautta kaikilta kohdennuksilta.</small>");
-    QLabel* summat = new QLabel(summaHtml);
-    summat->setTextFormat(Qt::RichText);
-    summat->setWordWrap(true);
-    leiska->addWidget(summat);
+    v.lisatieto = summaHtml;
+    v.varoitukset = muutos.varoitukset();
+    v.hyvaksyNappi = tr("Tallenna budjetti");
 
-    if( !muutos.varoitukset().isEmpty()) {
+    kysy(v, vastaus, aikarajaSekuntia);
+}
+
+McpVahvistusDialogi::McpVahvistusDialogi(QWidget *parent, const McpVahvistus &v, int aikarajaSekuntia)
+    : QDialog(parent), jaljella_(qMax(1, aikarajaSekuntia))
+{
+    setWindowTitle(v.ikkunanOtsikko.isEmpty() ? tr("Vahvista muutos (MCP)") : v.ikkunanOtsikko);
+    setWindowFlag(Qt::WindowStaysOnTopHint, true);
+    setWindowFlag(Qt::WindowContextHelpButtonHint, false);
+    resize(900, 580);
+
+    QVBoxLayout* leiska = new QVBoxLayout(this);
+
+    QLabel* otsikko = new QLabel(v.johdanto);
+    otsikko->setTextFormat(Qt::RichText);
+    otsikko->setWordWrap(true);
+    leiska->addWidget(otsikko);
+
+    if( !v.tiedot.isEmpty()) {
+        QString html = QStringLiteral("<table>");
+        for(const auto& tieto : v.tiedot)
+            html += QStringLiteral("<tr><td>%1:&nbsp;</td><td><b>%2</b></td></tr>")
+                        .arg(tieto.first.toHtmlEscaped(), tieto.second.toHtmlEscaped());
+        html += QStringLiteral("</table>");
+        QLabel* tiedot = new QLabel(html);
+        tiedot->setTextFormat(Qt::RichText);
+        tiedot->setWordWrap(true);
+        leiska->addWidget(tiedot);
+    }
+
+    if( !v.sarakkeet.isEmpty()) {
+        QTableWidget* taulu = new QTableWidget(static_cast<int>(v.rivit.size()),
+                                               static_cast<int>(v.sarakkeet.size()), this);
+        taulu->setHorizontalHeaderLabels(v.sarakkeet);
+        taulu->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        taulu->setSelectionBehavior(QAbstractItemView::SelectRows);
+        taulu->verticalHeader()->hide();
+        taulu->setWordWrap(true);
+        for(int r = 0; r < v.rivit.size(); r++) {
+            const QStringList& rivi = v.rivit.at(r);
+            const McpVahvistus::RivinTyyli tyyli = r < v.tyylit.size() ? v.tyylit.at(r) : McpVahvistus::Normaali;
+            for(int s = 0; s < v.sarakkeet.size(); s++) {
+                QTableWidgetItem* item = new QTableWidgetItem(rivi.value(s));
+                if( v.oikealleSarakkeet.contains(s))
+                    item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+                QFont f = item->font();
+                switch (tyyli) {
+                case McpVahvistus::Lisataan:
+                    item->setBackground(QBrush(QColor(220, 245, 220)));
+                    item->setForeground(QBrush(Qt::black));
+                    break;
+                case McpVahvistus::Poistetaan:
+                    f.setStrikeOut(true);
+                    item->setBackground(QBrush(QColor(250, 220, 220)));
+                    item->setForeground(QBrush(Qt::black));
+                    break;
+                case McpVahvistus::Muutetaan:
+                    item->setBackground(QBrush(QColor(255, 245, 210)));
+                    item->setForeground(QBrush(Qt::black));
+                    break;
+                default:
+                    break;
+                }
+                item->setFont(f);
+                taulu->setItem(r, s, item);
+            }
+        }
+        taulu->resizeColumnsToContents();
+        taulu->horizontalHeader()->setStretchLastSection(true);
+        leiska->addWidget(taulu, 1);
+
+        QLabel* selite = new QLabel(tr("<small>Värit: <span style='background:#dcf5dc'>&nbsp;lisätään&nbsp;</span> "
+                                       "<span style='background:#fff5d2'>&nbsp;muutetaan&nbsp;</span> "
+                                       "<span style='background:#fadcdc'>&nbsp;poistetaan&nbsp;</span></small>"));
+        selite->setTextFormat(Qt::RichText);
+        leiska->addWidget(selite);
+    }
+
+    if( !v.lisatieto.isEmpty()) {
+        QLabel* lisa = new QLabel(v.lisatieto);
+        lisa->setTextFormat(Qt::RichText);
+        lisa->setWordWrap(true);
+        leiska->addWidget(lisa);
+    }
+
+    if( !v.varoitukset.isEmpty()) {
         QStringList rivit;
-        for(const QString& v : muutos.varoitukset())
-            rivit.append(v.toHtmlEscaped());
+        for(const QString& varoitus : v.varoitukset)
+            rivit.append(varoitus.toHtmlEscaped());
         QLabel* varoitukset = new QLabel(tr("<b>Huomautuksia:</b><br>") + rivit.join("<br>"));
         varoitukset->setTextFormat(Qt::RichText);
         varoitukset->setWordWrap(true);
@@ -214,19 +241,20 @@ McpVahvistusDialogi::McpVahvistusDialogi(QWidget *parent, const QString &kirjanp
     leiska->addWidget(laskuriLabel_);
 
     QDialogButtonBox* napit = new QDialogButtonBox(this);
-    QPushButton* tallenna = napit->addButton(tr("Tallenna budjetti"), QDialogButtonBox::AcceptRole);
+    QPushButton* hyvaksy = napit->addButton(v.hyvaksyNappi.isEmpty() ? tr("Hyväksy muutos") : v.hyvaksyNappi,
+                                            QDialogButtonBox::AcceptRole);
     QPushButton* peruuta = napit->addButton(tr("Peruuta"), QDialogButtonBox::RejectRole);
-    tallenna->setAutoDefault(false);
-    tallenna->setDefault(false);
+    hyvaksy->setAutoDefault(false);
+    hyvaksy->setDefault(false);
     peruuta->setAutoDefault(true);
-    peruuta->setDefault(true);          // Enter ei tallenna vahingossa
+    peruuta->setDefault(true);          // Enter ei hyväksy vahingossa
     connect(napit, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(napit, &QDialogButtonBox::rejected, this, &QDialog::reject);
     leiska->addWidget(napit);
     peruuta->setFocus();
 
     // Aikaraja: MCP-palvelin katkaisee työkalun 120 sekunnissa, joten dialogi
-    // sulkeutuu itsestään ennen sitä (tallentamatta).
+    // sulkeutuu itsestään ennen sitä (muuttamatta mitään).
     laskuri_ = new QTimer(this);
     laskuri_->setInterval(1000);
     connect(laskuri_, &QTimer::timeout, this, [this] {
@@ -246,5 +274,5 @@ void McpVahvistusDialogi::paivitaLaskuri()
 {
     laskuriLabel_->setText(
         tr("Vastaa %1 sekunnin kuluessa (MCP-pyynnön aikaraja on 2 minuuttia). "
-           "Jos et vastaa, ikkuna sulkeutuu eikä budjettia tallenneta.").arg(jaljella_));
+           "Jos et vastaa, ikkuna sulkeutuu eikä mitään muuteta.").arg(jaljella_));
 }

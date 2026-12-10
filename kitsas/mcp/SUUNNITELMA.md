@@ -88,30 +88,42 @@ Rahasummat euroina (2 desimaalia), päivämäärät ISO-muodossa, listat sivutet
 | `tosite` | `id` tai `tunniste`+`tilikausi` | `GET /tositteet/{id}` (viennit, liitteiden nimet) |
 | `budjetti` | `tilikausi`, `kohdennus?`, `erittely=false` | `GET /budjetti/{alkaa}[?kohdennukset]` |
 | `budjettivertailu` | `tilikausi`, `kohdennus?`, `loppupvm?` | budjetti + `GET /saldot?tuloslaskelma` → erotus ja % |
+| `tase_erat` | `pvm?`, `tili?`, `vain_ongelmat?` | tasetilien saldot, eritellyt ja erittelemättömät osuudet, avoimet erät ja havainnot |
+| `eran_viennit` | `tili`, `era_id` | erän viennit ja juokseva saldo |
+| `tarkasta_kirjanpito` | `tilikausi?`, `tarkastukset?` | virheiden ja epäilyttävien kirjausten etsintä (tase, tasapaino, tilit, etumerkit, tuplat, liitteet, erät, ALV, numerointi) |
+| `budjetti_pohja` | `lahde=budjetti\|toteuma`, `lahde_tilikausi`, `kohde_tilikausi`, `kerroin=1.0`, `pyoristys=0` | budjettiehdotus (ei tallenna) |
 
-### Kirjoitustyökalut (vain budjetti)
+### Kirjoitustyökalut
 
-| Työkalu | Parametrit | Toiminta |
-|---|---|---|
-| `budjetti_kirjoita` | `tilikausi`, `rivit: [{tili, kohdennus=0, euro}]`, `tila=yhdista\|korvaa`, `kuivaharjoitus=true` | Lukee nykyisen budjetin, yhdistää muutokset ja palauttaa muutoslistan. Tallentaa `PUT /budjetti/{alkaa}` vasta, kun `kuivaharjoitus=false`. |
-| `budjetti_pohja` | `lahde=budjetti\|toteuma`, `lahde_tilikausi`, `kohde_tilikausi`, `kerroin=1.0`, `pyoristys=0` | Muodostaa ehdotuksen (aina kuivaharjoitus). Tallennus tehdään `budjetti_kirjoita`-työkalulla. |
+| Työkalu | Toiminta |
+|---|---|
+| `budjetti_kirjoita` | budjetin yhdistäminen tai korvaaminen, `PUT /budjetti/{alkaa}` |
+| `erat_kohdista` | viennin siirto erään, uudeksi eräksi tai erittelemättömiin (tase-erien selvittely) |
+| `tosite_korjaa` | olemassa olevan tositteen vientien korjaus (tili, summa, kohdennus, ALV, erä, selite, pvm) |
+| `korjaustosite_luo` | uusi muistio- eli korjaustosite |
 
-Kirjoituksen turvamekanismit:
+Tositteet muokataan Kitsaksen omalla `Tosite`-luokalla (`mcp/tositemuokkaus.*`): lataa → muuta → tallenna.
+Tallennusmuoto on siis sama kuin käyttöliittymässä, ja muokkaus toimii sekä pilvessä että paikallisessa
+tietokannassa. Kitsaksen oma erien selvittäjä (`/erat`-PATCH, `/erat/selvittely`) toimii vain pilvessä,
+joten sitä ei käytetä.
 
-1. **Vahvistus Kitsaksessa:** ennen tallennusta Kitsas näyttää dialogin, jossa on muutoslista
-   (tili, kohdennus, vanha → uusi, kokonaissummat). Tallennus tehdään vain, jos käyttäjä hyväksyy.
-   Asetuksella vahvistuksen voi ohittaa, mutta oletuksena se on päällä.
-2. Tilikausi on olemassa ja alkaa `kp()->tilitpaatetty()`-päivän jälkeen. Oletuksena sallitaan
-   vain käynnissä olevat ja tulevat kaudet.
-3. Tilit ovat olemassa ja ovat tulostilejä (`Tili::onko(TiliLaji::TULOS)`), ja kohdennukset ovat olemassa.
-4. Koska `PUT /budjetti` korvaa koko kauden budjetin, tallennettava data on aina
-   *nykyinen + muutokset* (paitsi `tila=korvaa`). Vanha budjetti tallennetaan varmuuskopioksi
-   JSON-tiedostona (`QStandardPaths::AppDataLocation/mcp-budjetit/…`), ja tallennuksen jälkeen
-   budjetti luetaan takaisin ja tarkistetaan.
-5. Kirjoitusoikeus kytketään asetuksista erikseen päälle tai pois.
-6. Kirjoitus kirjataan lokiin (aika, kirjanpito, tilikausi, muutettujen rivien määrä).
+Kirjoituksen turvamekanismit (kaikki kirjoittavat työkalut):
 
-Uuden tilikauden luonti ei kuulu ensimmäiseen versioon. Jos kohdekautta ei ole, työkalu ohjeistaa
+1. **Kuivaharjoitus on oletus.** Työkalu laskee muutokset ja palauttaa ne tallentamatta mitään.
+2. **Vahvistus Kitsaksessa on pakollinen.** Ennen jokaista tallennusta Kitsas näyttää dialogin,
+   jossa muutokset ovat taulukkona (lisätään, muutetaan, poistetaan). Tallennus tehdään vain, jos
+   käyttäjä hyväksyy. Vahvistusta ei voi ohittaa asetuksista. Dialogi sulkeutuu 90 sekunnissa
+   tallentamatta, ja se perutaan, jos avoin kirjanpito vaihtuu.
+3. Lukittuun kauteen (`pvm <= kp()->tilitpaatetty()`) ei kirjoiteta.
+4. Tositteiden pitää olla tasapainossa (debet = kredit), ja tilien ja kohdennusten pitää olla olemassa.
+5. Ennen tallennusta alkuperäinen data tallennetaan JSON-varmuuskopioksi
+   (`AppDataLocation/mcp-budjetit/…` ja `AppDataLocation/mcp-varmuuskopiot/…`). Tallennuksen
+   jälkeen data luetaan takaisin ja tarkistetaan.
+6. Kirjoitustyökalut näkyvät vain, kun "Salli avustajan ehdottaa muutoksia" on päällä. Myös
+   käyttäjän oikeudet (`YhteysModel`) tarkistetaan.
+7. Jokainen työkalukutsu kirjataan lokiin (`qInfo`).
+
+Uuden tilikauden luonti ei kuulu tähän versioon. Jos kohdekautta ei ole, työkalu ohjeistaa
 luomaan sen Kitsaksessa (Asetukset → Tilikaudet).
 
 ---
@@ -119,87 +131,76 @@ luomaan sen Kitsaksessa (Asetukset → Tilikaudet).
 ## 3. Käyttöliittymä
 
 - **Asetussivu "MCP-yhteys"** (`maaritys/`): ota käyttöön, portti (oletus 7387), token
-  (näytä, kopioi, uusi), salli budjetin kirjoitus, vaadi vahvistus. Lisäksi valmiit
-  konfiguraatiopätkät Claude Codelle ja Claude Desktopille kopioitavaksi.
-- **Tilarivin ilmaisin:** MCP päällä / pyyntö käynnissä / viimeisin työkalu.
-- **Vahvistusdialogi** budjetin kirjoitukselle (ks. edellä).
+  (näytä, kopioi, uusi) ja salli muutosehdotukset. Lisäksi valmiit konfiguraatiopätkät
+  Claude Codelle ja Claude Desktopille kopioitavaksi.
+- **Vahvistusdialogi** (`McpVahvistusDialogi::kysy`), yleinen kaikille kirjoittaville työkaluille.
+- Tilarivin ilmaisinta ei toteutettu. Tila näkyy asetussivulla, ja tallennukset ilmoitetaan `kp()->onni()`-viestinä.
 
-Asetukset tallennetaan `kp()->settings()`:iin eli koneelle, ei kirjanpitoon. Token ei siis siirry pilveen.
+Asetukset tallennetaan `kp()->settings()`:iin ryhmään `MCP/`, eli koneelle eikä kirjanpitoon.
+Token ei siis siirry pilveen. Oma build käyttää samaa sovellusnimeä kuin virallinen Kitsas, jotta
+pilvikirjautuminen ja muut asetukset ovat yhteiset. Virallinen versio ei lue `MCP/`-avaimia.
 
 ---
 
-## 4. Muutokset koodiin (upstream-yhteensopivuus)
+## 4. Muutokset alkuperäiseen koodiin
 
-Kaikki uusi koodi menee hakemistoon `kitsas/mcp/`. Olemassa olevaan koodiin koskettavat kohdat
-pidetään minimissä, jotta upstreamin päivitykset saadaan mergettyä helposti:
+Kaikki uusi koodi on hakemistossa `kitsas/mcp/`. Olemassa olevaa koodia on muutettu vain muutamalla rivillä:
 
 | Tiedosto | Muutos |
 |---|---|
-| `kitsas/sources.pri` (tai `kitsas.pri`) | `include(mcp/mcp.pri)` |
-| `kitsas/kitupiikkiikkuna.cpp` | MCP-palvelimen käynnistys + tilarivin ilmaisin (muutama rivi) |
-| `kitsas/maaritys/` | asetussivun rekisteröinti listaan (1–2 riviä) |
-| `kitsas/versio.h` / `main.cpp` | sovelluksen nimi/versio-tunniste "Kitsas MCP" (eri asetusavaimet kuin virallisella) |
+| `kitsas/kitsas.pro` | `include(mcp/mcp.pri)` ja OpenJPEG-polku ympäristömuuttujasta |
+| `kitsas/kitupiikkiikkuna.cpp` | `McpPalvelin::instanssi()->paivitaAsetuksista()` |
+| `kitsas/maaritys/maarityssivu.{h,cpp}` | asetussivu "MCP-yhteys" |
 
 ```
 kitsas/mcp/
   mcp.pri
-  mcppalvelin.{h,cpp}        # QTcpServer, HTTP-jäsennin, autentikointi
-  mcpjsonrpc.{h,cpp}         # initialize, tools/list, tools/call, ping, virheet
-  mcptehtava.{h,cpp}         # asynkronisten KpKysely-kutsujen kokoaja + aikakatkaisu
-  mcptyokalu.h               # rajapinta: nimi, kuvaus, inputSchema, oikeus, suorita()
+  mcppalvelin.{h,cpp}        # QTcpServer, HTTP, Bearer-token, JSON-RPC, tools/list & tools/call
+  mcpkutsu.{h,cpp}           # KpKysely-kutsujen async-kääre + aikakatkaisu + McpKokoaja
+  mcptyokalu.h               # rajapinta: nimi, kuvaus, skeema, oikeus, kirjoittaa, suorita()
+  mcpapu.{h,cpp}             # eurot, päivät, tilikaudet, sivutus
+  mcpasetukset.{h,cpp}       # MCP/-asetukset ja token
+  mcpmaaritys.{h,cpp}        # asetussivu
+  mcpvahvistusdialogi.{h,cpp}# yleinen vahvistusdialogi
+  budjettimuutos.{h,cpp}     # budjetin yhdistys, validointi ja diff
+  tositemuokkaus.{h,cpp}     # tositteen lataus–muokkaus–tallennus Tosite-luokalla
   tyokalut/
     kirjanpitotyokalut.cpp   # kirjanpito_tiedot, tilikaudet, tilit, kohdennukset
     saldotyokalut.cpp        # saldot, tilin_viennit
     tositetyokalut.cpp       # tositteet, tosite
     budjettityokalut.cpp     # budjetti, budjettivertailu, budjetti_pohja, budjetti_kirjoita
-  budjettimuutos.{h,cpp}     # yhdistys, validointi ja diff (puhdas logiikka, testattava)
-  mcpvahvistusdialogi.{h,cpp,ui}
-  mcpmaaritys.{h,cpp,ui}     # asetussivu
-unittest/mcp/                # Qt Test: JSON-RPC, HTTP-jäsennin, budjettimuutos
+    eratyokalut.cpp          # tase_erat, eran_viennit
+    tarkastustyokalut.cpp    # tarkasta_kirjanpito
+    korjaustyokalut.cpp      # tosite_korjaa, korjaustosite_luo, erat_kohdista
+  testit/mcp_savutesti.py
 ```
 
 ---
 
 ## 5. Build
 
-Upstreamin Windows-build käännetään ristiin Linuxissa MXE:llä (`kaanna-qt6.sh`), ja tällä
-koneella ei ole Qt:ta. Vaihtoehdot:
-
-| Vaihtoehto | Plussat | Miinukset |
-|---|---|---|
-| **A. GitHub Actions forkissa** (Ubuntu + MXE tai Windows + aqtinstall/MSVC) | toistettava, `.exe` artefaktina jokaisesta pushista | ensimmäinen pystytys työläs (WebEngine, Pdf) |
-| B. Qt 6 + Qt Creator paikallisesti Windowsiin | nopea kehityssykli ja debuggaus | iso asennus (WebEngine vaatii MSVC:n) |
-| C. WSL + MXE kuten upstream | sama ympäristö kuin tekijällä | MXE:n käännös kestää tunteja |
-
-**Suositus:** B kehitykseen ja A julkaisuihin. Vaihe 0 on, että **muuttamaton** Kitsas kääntyy ja
-käynnistyy, ennen kuin MCP-koodia kirjoitetaan.
+Kehitysbuild käännetään Windowsissa: Qt 6.12 (MSVC 2022 64-bit), Visual Studio 2026 ja `kaanna-msvc.bat`.
+OpenJPEG haetaan valmiina binäärinä (`OPENJPEG_DIR` tai `../deps/`). Upstreamin MXE-ristikäännöstä ei käytetä.
 
 ---
 
-## 6. Toteutusvaiheet
+## 6. Tila
 
-| Vaihe | Sisältö | Valmis kun |
+| Vaihe | Sisältö | Tila |
 |---|---|---|
-| 0 | Build-ympäristö (B) + CI-runko (A), muuttamaton Kitsas kääntyy | `kitsas.exe` käynnistyy ja avaa pilvikirjanpidon |
-| 1 | `McpPalvelin` + JSON-RPC + `kirjanpito_tiedot` | Claude Code yhdistää ja näkee auki olevan kirjanpidon nimen |
-| 2 | Lukutyökalut (tilit, saldot, viennit, tositteet, budjetti) | toimivat sekä pilvi- että paikallisella kirjanpidolla |
-| 3 | Asetussivu, token, tilarivi | MCP:n saa päälle ja pois UI:sta |
-| 4 | `budjettimuutos` + yksikkötestit, `budjetti_kirjoita` + vahvistusdialogi + varmuuskopio | kuivaharjoitus ja kirjoitus testattu molemmissa tallennustavoissa |
-| 5 | `budjettivertailu`, `budjetti_pohja` | luvut täsmäävät Kitsaksen budjettivertailuraporttiin |
-| 6 | CI-julkaisu (`.exe`-artefakti), README | asennettava build forkin Releases-sivulla |
-
-Vaiheen 2 työkaluryhmät (kirjanpito/tilit, saldot/viennit, tositteet, budjetti) ovat toisistaan
-riippumattomia, kun vaiheen 1 `McpTyokalu`-rajapinta on valmis. Ne voidaan siis tehdä rinnakkain.
+| 0 | Build-ympäristö, muuttamaton Kitsas kääntyy | valmis |
+| 1–3 | Palvelin, lukutyökalut, asetussivu | valmis, testattu pilvikirjanpidolla |
+| 4–5 | Budjettityökalut ja vahvistusdialogi | valmis; kuivaharjoitus testattu, varsinainen tallennus testaamatta |
+| 7 | Tase-erien selvittely, tarkastus, korjaustyökalut | valmis; lukutyökalut ja kuivaharjoitukset testattu pilvessä, varsinainen tallennus testaamatta |
+| 6 | CI-julkaisu (`.exe`-artefakti), README | myöhemmin |
 
 ---
 
-## 7. Avoimet kysymykset
+## 7. Tunnetut asiat ja avoimet kysymykset
 
-1. **Build-ympäristö:** asennetaanko Qt 6 (MSVC) tälle koneelle (vaihtoehto B)?
-2. **Tilikauden luonti:** tarvitaanko työkalu tulevan tilikauden luomiseen, vai luodaanko kausi
-   aina käsin?
-3. **Budjetin etumerkit:** ovatko sekä tulot että menot budjetissa positiivisia? Tarkistetaan
-   `arkisto/budjettimodel.cpp`:stä ja oikeasta datasta ennen vaihetta 4.
-4. **Vahvistusdialogi:** riittääkö yksi dialogi per kirjoitus, vai halutaanko myös asetus
-   "salli ilman vahvistusta tämän istunnon ajan"?
-5. **Liitteet:** halutaanko myöhemmin tositteen liitteiden (PDF/kuva) luku MCP:n kautta?
+1. **Budjetin etumerkit:** tulot ovat positiivisia ja menot negatiivisia, kuten saldoissa. Tämä on varmistettu koodista.
+2. **Upstream-bugi:** SQLiten `SaldotRoute` palauttaa `/saldot?tili=N` väärin tulostileille.
+   `tilin_viennit` kiertää tämän tuloslaskelmakyselyllä.
+3. **Paikallinen tietokanta:** testattu toistaiseksi vain pilvikirjanpidolla.
+4. **Tilikauden luonti:** tarvitaanko työkalu tulevan tilikauden luomiseen?
+5. **Liitteet:** halutaanko tositteen liitteiden (PDF/kuva) luku MCP:n kautta?

@@ -49,7 +49,8 @@ QString uusiToken()
 bool salliKirjoitus() { return s()->value("MCP/SalliKirjoitus", false).toBool(); }
 void asetaSalliKirjoitus(bool salli) { s()->setValue("MCP/SalliKirjoitus", salli); }
 
-bool vaadiVahvistus() { return s()->value("MCP/VaadiVahvistus", true).toBool(); }
+// Vahvistus on pakollinen kaikille MCP:n kautta tehtäville muutoksille; asetusta ei voi ohittaa
+bool vaadiVahvistus() { return true; }
 void asetaVaadiVahvistus(bool vaadi) { s()->setValue("MCP/VaadiVahvistus", vaadi); }
 
 }
