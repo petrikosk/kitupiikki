@@ -20,6 +20,7 @@
 
 class QLabel;
 class QTimer;
+class QPushButton;
 
 /**
  * @brief Yleinen kuvaus vahvistettavasta muutoksesta.
@@ -75,14 +76,29 @@ public:
     /** Apufunktio: sentit muotoon "1 234,56 €" */
     static QString euroa(qlonglong sentit);
 
+    /**
+     * @brief Odottaako jokin vahvistus vielä käyttäjää (tai tallennus juuri hyväksyttyä muutosta)?
+     *
+     * Tosi, kun vahvistusdialogi on auki tai edellinen suljettiin alle
+     * @p jalkiaikaSekuntia sitten. MCP-palvelin ei katkaise työkalua
+     * aikakatkaisulla niin kauan kuin tämä on tosi, jotta käyttäjä voi
+     * pysäyttää dialogin aikarajan ja lukea muutokset rauhassa.
+     */
+    static bool odottaaKayttajaa(int jalkiaikaSekuntia = 60);
+
+    ~McpVahvistusDialogi() override;
+
 private:
     McpVahvistusDialogi(QWidget* parent, const McpVahvistus& vahvistus, int aikarajaSekuntia);
 
     void paivitaLaskuri();
+    void pysaytaAikaraja();
 
     QLabel* laskuriLabel_ = nullptr;
     QTimer* laskuri_ = nullptr;
+    QPushButton* pysaytaNappi_ = nullptr;
     int jaljella_ = 0;
+    bool pysaytetty_ = false;
 };
 
 #endif // MCPVAHVISTUSDIALOGI_H

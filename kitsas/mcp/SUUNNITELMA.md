@@ -92,6 +92,9 @@ Rahasummat euroina (2 desimaalia), päivämäärät ISO-muodossa, listat sivutet
 | `eran_viennit` | `tili`, `era_id` | erän viennit ja juokseva saldo |
 | `tarkasta_kirjanpito` | `tilikausi?`, `tarkastukset?` | virheiden ja epäilyttävien kirjausten etsintä (tase, tasapaino, tilit, etumerkit, tuplat, liitteet, erät, ALV, numerointi) |
 | `budjetti_pohja` | `lahde=budjetti\|toteuma`, `lahde_tilikausi`, `kohde_tilikausi`, `kerroin=1.0`, `pyoristys=0` | budjettiehdotus (ei tallenna) |
+| `liite` | `liite_id` tai `tosite_id`+`indeksi`/`nimi`, `sivut?`, `kuvat?`, `dpi?`, `teksti?`, `tulkitse=tiliote\|lasku?` | `GET /liitteet/{id}`. PDF:stä teksti ja sivukuvat (QtPdf), kuvaliitteet MCP-kuvina (`McpTulos::lisasisalto`), tulkinta Kitsaksen tiliote- ja laskutuojilla |
+| `tiliote` | `tosite_id` tai `tili`+`alkupvm`+`loppupvm` | tiliotteen rivit ja vastaviennit, kohdistustila, harmaat rivit, pisteytetyt kohdistusehdotukset avoimiin eriin, liitteet |
+| `projekti` | `kohdennus`, `tilikausi?`, `kaikki_kaudet?`, `viennit?` | kohdennuksen toteuma ja budjetti tileittäin ja kausittain, viennit (`/saldot`, `/budjetti`, `/viennit` kohdennuksella) |
 
 ### Kirjoitustyökalut
 
@@ -101,6 +104,10 @@ Rahasummat euroina (2 desimaalia), päivämäärät ISO-muodossa, listat sivutet
 | `erat_kohdista` | viennin siirto erään, uudeksi eräksi tai erittelemättömiin (tase-erien selvittely) |
 | `tosite_korjaa` | olemassa olevan tositteen vientien korjaus (tili, summa, kohdennus, ALV, erä, selite, pvm) |
 | `korjaustosite_luo` | uusi muistio- eli korjaustosite |
+| `tosite_lisaa` | uusi meno-, tulo-, siirto-, muistio- tai tiliotetosite, laskutiedot ja liitteet paikallisista tiedostoista |
+| `tiliote_kohdista` | tiliotteen rivien kohdistus avoimiin eriin tai tileille (myös jaetut rivit) |
+| `kohdennus_luo` | kustannuspaikan, projektin tai merkkauksen luonti ja muokkaus (`POST/PUT /kohdennukset`) |
+| `kohdenna` | viennin kohdennus projektille tai kustannuspaikalle sekä merkkausten lisäys ja poisto |
 
 Tositteet muokataan Kitsaksen omalla `Tosite`-luokalla (`mcp/tositemuokkaus.*`): lataa → muuta → tallenna.
 Tallennusmuoto on siis sama kuin käyttöliittymässä, ja muokkaus toimii sekä pilvessä että paikallisessa
@@ -113,7 +120,9 @@ Kirjoituksen turvamekanismit (kaikki kirjoittavat työkalut):
 2. **Vahvistus Kitsaksessa on pakollinen.** Ennen jokaista tallennusta Kitsas näyttää dialogin,
    jossa muutokset ovat taulukkona (lisätään, muutetaan, poistetaan). Tallennus tehdään vain, jos
    käyttäjä hyväksyy. Vahvistusta ei voi ohittaa asetuksista. Dialogi sulkeutuu 90 sekunnissa
-   tallentamatta, ja se perutaan, jos avoin kirjanpito vaihtuu.
+   tallentamatta, ellei käyttäjä paina "Pysäytä aikaraja". Se perutaan myös, jos avoin
+   kirjanpito vaihtuu. Palvelimen 120 sekunnin työkaluaikakatkaisu odottaa niin kauan kuin
+   vahvistus on auki, ja vielä minuutin sen sulkemisen jälkeen (tallennus).
 3. Lukittuun kauteen (`pvm <= kp()->tilitpaatetty()`) ei kirjoiteta.
 4. Tositteiden pitää olla tasapainossa (debet = kredit), ja tilien ja kohdennusten pitää olla olemassa.
 5. Ennen tallennusta alkuperäinen data tallennetaan JSON-varmuuskopioksi
@@ -172,6 +181,10 @@ kitsas/mcp/
     eratyokalut.cpp          # tase_erat, eran_viennit
     tarkastustyokalut.cpp    # tarkasta_kirjanpito
     korjaustyokalut.cpp      # tosite_korjaa, korjaustosite_luo, erat_kohdista
+    liitetyokalut.cpp        # liite
+    tiliotetyokalut.cpp      # tiliote
+    lisaystyokalut.cpp       # tosite_lisaa, tiliote_kohdista
+    projektityokalut.cpp     # projekti, kohdennus_luo, kohdenna
   testit/mcp_savutesti.py
 ```
 
@@ -190,8 +203,9 @@ OpenJPEG haetaan valmiina binäärinä (`OPENJPEG_DIR` tai `../deps/`). Upstream
 |---|---|---|
 | 0 | Build-ympäristö, muuttamaton Kitsas kääntyy | valmis |
 | 1–3 | Palvelin, lukutyökalut, asetussivu | valmis, testattu pilvikirjanpidolla |
-| 4–5 | Budjettityökalut ja vahvistusdialogi | valmis; kuivaharjoitus testattu, varsinainen tallennus testaamatta |
-| 7 | Tase-erien selvittely, tarkastus, korjaustyökalut | valmis; lukutyökalut ja kuivaharjoitukset testattu pilvessä, varsinainen tallennus testaamatta |
+| 4–5 | Budjettityökalut ja vahvistusdialogi | valmis, tallennus testattu pilvessä |
+| 7 | Tase-erien selvittely, tarkastus, korjaustyökalut | valmis, tallennukset testattu pilvessä (`tosite_korjaa`, `korjaustosite_luo`, `erat_kohdista`) |
+| 8 | Liitteet, tiliote, tositteiden lisäys, projektit | valmis; `liite`, `tiliote`, `projekti` ja `tosite_lisaa` testattu pilvessä, `tiliote_kohdista`, `kohdennus_luo` ja `kohdenna` testaamatta |
 | 6 | CI-julkaisu (`.exe`-artefakti), README | myöhemmin |
 
 ---
@@ -203,4 +217,6 @@ OpenJPEG haetaan valmiina binäärinä (`OPENJPEG_DIR` tai `../deps/`). Upstream
    `tilin_viennit` kiertää tämän tuloslaskelmakyselyllä.
 3. **Paikallinen tietokanta:** testattu toistaiseksi vain pilvikirjanpidolla.
 4. **Tilikauden luonti:** tarvitaanko työkalu tulevan tilikauden luomiseen?
-5. **Liitteet:** halutaanko tositteen liitteiden (PDF/kuva) luku MCP:n kautta?
+5. **Vientien päivämäärä:** `tosite_korjaa` ei muuta yksittäisen viennin päivää (vain koko tositteen).
+6. **Asiakkaan aikakatkaisu:** jos vahvistus on pysäytetty pitkäksi aikaa, MCP-asiakas voi aikakatkaista
+   pyynnön ennen kuin käyttäjä hyväksyy. Tallennus tehdään silti, joten lopputulos pitää tarkistaa ennen uusintayritystä.

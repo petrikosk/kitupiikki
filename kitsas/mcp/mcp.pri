@@ -29,4 +29,8 @@ SOURCES += \
     $$PWD/tyokalut/budjettityokalut.cpp \
     $$PWD/tyokalut/eratyokalut.cpp \
     $$PWD/tyokalut/tarkastustyokalut.cpp \
-    $$PWD/tyokalut/korjaustyokalut.cpp
+    $$PWD/tyokalut/korjaustyokalut.cpp \
+    $$PWD/tyokalut/liitetyokalut.cpp \
+    $$PWD/tyokalut/tiliotetyokalut.cpp \
+    $$PWD/tyokalut/lisaystyokalut.cpp \
+    $$PWD/tyokalut/projektityokalut.cpp

@@ -46,12 +46,16 @@
 #include "db/kohdennus.h"
 #include "db/yhteysmodel.h"
 #include "alv/alvilmoitustenmodel.h"
+#include "liite/liitteetmodel.h"
+#include "db/kpkysely.h"
 #include "kitsas.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QObject>
@@ -184,6 +188,29 @@ QString alvTeksti(const TositeVienti& v)
 QString kohdennusTeksti(int kohdennus)
 {
     return kohdennus ? McpApu::kohdennuksenNimi(kohdennus) : QString();
+}
+
+/** Viennin merkkausten nimet pilkulla erotettuna (merkkaukset = kohdennusten id:t) */
+QString merkkauksetTeksti(const TositeVienti& v)
+{
+    QStringList nimet;
+    for(const auto& m : v.merkkaukset()) {
+        const QString nimi = McpApu::kohdennuksenNimi(m.toInt());
+        nimet << (nimi.isEmpty() ? QString::number(m.toInt()) : nimi);
+    }
+    return nimet.join(QStringLiteral(", "));
+}
+
+/** Kohdennus-sarakkeen teksti: kohdennus ja merkkaukset (#merkkaus) */
+QString kohdennusSarake(const TositeVienti& v)
+{
+    QString teksti = kohdennusTeksti(v.kohdennus());
+    const QString merkkaukset = merkkauksetTeksti(v);
+    if( !merkkaukset.isEmpty()) {
+        if( !teksti.isEmpty()) teksti += QLatin1Char(' ');
+        teksti += QStringLiteral("#") + merkkaukset;
+    }
+    return teksti;
 }
 
 qlonglong prosenttiSadasosina(double p)
@@ -528,6 +555,11 @@ QList<TositeMuokkaus::VientiEro> TositeMuokkaus::vientiErot() const
             loydetyt.insert(j.id());
             ero.ennen = ennenIdlla.value(j.id());
             vertaaVienteja(ero.ennen, j, ero.kentat, ero.odottamattomat);
+            // Erikseen sallitut kentät (salliKentanMuutos) näytetään muutoksina
+            for(int k = static_cast<int>(ero.odottamattomat.size()) - 1; k >= 0; k--) {
+                if( sallitutKentat_.contains(ero.odottamattomat.at(k)))
+                    ero.kentat << ero.odottamattomat.takeAt(k);
+            }
             ero.laji = (ero.kentat.isEmpty() && ero.odottamattomat.isEmpty()) ? VientiEro::Ennallaan : VientiEro::Muutetaan;
         } else {
             ero.laji = VientiEro::Lisataan;
@@ -615,6 +647,14 @@ void TositeMuokkaus::sailyvyys(QStringList& esteet, QStringList& varoitukset) co
             const QString bk = kumppaniAvain(bv);
             if( ak == bk)
                 continue;
+            const int tt = tosite_->tyyppi();
+            if( johdettuKumppani_ && (tt < TositeTyyppi::MENO || tt >= TositeTyyppi::SIIRTO)) {
+                // Tositteen kumppani johdetaan vienneistä (Tosite::tallennettava), kuten käyttöliittymässä
+                varoitukset << QObject::tr("Tositteen kumppani johdetaan vienneistä: \"%1\" -> \"%2\".")
+                                   .arg(ak.isEmpty() ? QObject::tr("ei kumppania") : kumppaniNimi(av),
+                                        bk.isEmpty() ? QObject::tr("ei kumppania") : kumppaniNimi(bv));
+                continue;
+            }
             if( !ak.isEmpty() && bk.isEmpty())
                 esteet << QObject::tr("Tositteen kumppani \"%1\" katoaisi tallennettaessa (Kitsaksen Tosite-luokka ei tallenna "
                                       "tositetason kumppania tälle tositetyypille). Korjaa tosite Kitsaksessa.").arg(kumppaniNimi(av));
@@ -681,6 +721,13 @@ QStringList TositeMuokkaus::esteet() const
     if( nykyiset.isEmpty() && tyyppi != TositeTyyppi::LIITETIETO)
         e << QObject::tr("Tositteella ei olisi yhtään vientiä.");
 
+    // Luonnoksen keskeneräiset (tilittömät) viennit, jotka säilyvät ennallaan (salliKeskeneraisetEnnallaan)
+    QMap<int, int> alkuperaisetTilit;
+    if( keskeneraisetEnnallaan_ && !uusi_ && alkuperainenTila_ < Tosite::KIRJANPIDOSSA) {
+        for(const auto& v : alkuperaisetViennit())
+            if( v.id()) alkuperaisetTilit.insert(v.id(), v.tili());
+    }
+
     qlonglong debet = 0, kredit = 0;
     for(int i = 0; i < nykyiset.size(); i++) {
         const TositeVienti& v = nykyiset.at(i);
@@ -696,7 +743,9 @@ QStringList TositeMuokkaus::esteet() const
             e << QObject::tr("%1: päivä %2 on lukitulla kaudella.").arg(kuka, pvmTeksti(v.pvm()));
 
         Tili* tili = kp()->tilit()->tili(v.tili());
-        if( !tili && (v.debetEuro() || v.kreditEuro()))
+        const bool keskenerainenEnnallaan = v.id() && alkuperaisetTilit.contains(v.id())
+                                            && alkuperaisetTilit.value(v.id()) == v.tili();
+        if( !tili && (v.debetEuro() || v.kreditEuro()) && !keskenerainenEnnallaan)
             e << QObject::tr("%1: tiliä %2 ei ole tilikartassa.").arg(kuka).arg(v.tili());
 
         // Tosite::tallenna kutsuisi tyhjälle selitteelle asetaVienti():tä, joka tyypittömällä
@@ -722,7 +771,8 @@ QStringList TositeMuokkaus::esteet() const
 
     // Muuttuvien vientien tarkistukset
     const QList<VientiEro> erot = vientiErot();
-    const QSet<QString> alvNeutraalit{ QStringLiteral("era"), QStringLiteral("selite") };
+    QSet<QString> alvNeutraalit{ QStringLiteral("era"), QStringLiteral("selite") };
+    alvNeutraalit.unite(alvNeutraalitLisa_);     // salliAlvNeutraaliMuutos (esim. kohdennus, merkkaukset)
     for(const auto& ero : erot) {
         if( ero.laji == VientiEro::Ennallaan)
             continue;
@@ -759,6 +809,17 @@ QStringList TositeMuokkaus::esteet() const
                 else if( k.tyyppi() == Kohdennus::MERKKAUS)
                     e << QObject::tr("%1: %2 on merkkaus, ei kohdennus.").arg(kuka, k.nimi());
             }
+            // Muuttuneet merkkaukset: jokaisen pitää olla olemassa oleva merkkaus
+            if( ero.kentat.contains(QStringLiteral("merkkaukset"))) {
+                for(const auto& mv : ero.jalkeen.merkkaukset()) {
+                    const int mid = mv.toInt();
+                    const Kohdennus k = kp()->kohdennukset()->kohdennus(mid);
+                    if( mid <= 0 || k.id() != mid)
+                        e << QObject::tr("%1: merkkausta %2 ei ole.").arg(kuka).arg(mv.toString());
+                    else if( k.tyyppi() != Kohdennus::MERKKAUS)
+                        e << QObject::tr("%1: %2 ei ole merkkaus.").arg(kuka, k.nimi());
+                }
+            }
         }
     }
 
@@ -777,6 +838,15 @@ QStringList TositeMuokkaus::varoitukset() const
 
     if( !uusi_ && alkuperainenTila_ > Tosite::POISTETTU && alkuperainenTila_ < Tosite::KIRJANPIDOSSA)
         w << QObject::tr("Tosite on tilassa \"%1\" (ei kirjanpidossa); tila säilyy ennallaan.").arg(Tosite::tilateksti(alkuperainenTila_));
+
+    if( keskeneraisetEnnallaan_ && !uusi_ && alkuperainenTila_ < Tosite::KIRJANPIDOSSA) {
+        for(const auto& v : viennit()) {
+            if( !kp()->tilit()->tili(v.tili()) && (v.debetEuro() || v.kreditEuro())) {
+                w << QObject::tr("Luonnoksella on edelleen vientejä ilman tiliä (keskeneräisiä rivejä); ne säilyvät ennallaan.");
+                break;
+            }
+        }
+    }
 
     if( onkoLasku()) {
         const QString numero = tosite_->constLasku().data().value("numero").toString();
@@ -841,7 +911,17 @@ QJsonObject TositeMuokkaus::vientiJson(const TositeVienti& v)
     o.insert("tili_nimi", McpApu::tilinNimi(v.tili()));
     if( v.debetSnt()) o.insert("debet", McpApu::sentitEuroiksi(v.debetSnt()));
     if( v.kreditSnt()) o.insert("kredit", McpApu::sentitEuroiksi(v.kreditSnt()));
-    if( v.kohdennus()) o.insert("kohdennus", v.kohdennus());
+    if( v.kohdennus()) {
+        o.insert("kohdennus", v.kohdennus());
+        o.insert("kohdennus_nimi", McpApu::kohdennuksenNimi(v.kohdennus()));
+    }
+    const QVariantList merkkaukset = v.merkkaukset();
+    if( !merkkaukset.isEmpty()) {
+        QJsonArray mlista;
+        for(const auto& m : merkkaukset)
+            mlista.append(m.toInt());
+        o.insert("merkkaukset", mlista);
+    }
     if( v.alvKoodi()) {
         o.insert("alvkoodi", v.alvKoodi());
         o.insert("alvprosentti", McpApu::euro(v.alvProsentti()));
@@ -901,7 +981,7 @@ void TositeMuokkaus::lisaaVahvistukseen(McpVahvistus& v) const
 
     auto solut = [](const TositeVienti& t) {
         return QStringList{ pvmTeksti(t.pvm()), tiliTeksti(t.tili()), rahaTeksti(t.debetSnt()), rahaTeksti(t.kreditSnt()),
-                            kohdennusTeksti(t.kohdennus()), alvTeksti(t), eraTeksti(t), t.selite() };
+                            kohdennusSarake(t), alvTeksti(t), eraTeksti(t), t.selite() };
     };
     static const QStringList kenttaJarjestys{ QStringLiteral("pvm"), QStringLiteral("tili"), QStringLiteral("debet"),
                                               QStringLiteral("kredit"), QStringLiteral("kohdennus"), QStringLiteral("alvkoodi"),
@@ -928,6 +1008,8 @@ void TositeMuokkaus::lisaaVahvistukseen(McpVahvistus& v) const
                 bool muuttui = ero.kentat.contains(kenttaJarjestys.at(i));
                 if( kenttaJarjestys.at(i) == QLatin1String("alvkoodi") && ero.kentat.contains(QStringLiteral("alvprosentti")))
                     muuttui = true;
+                if( kenttaJarjestys.at(i) == QLatin1String("kohdennus") && ero.kentat.contains(QStringLiteral("merkkaukset")))
+                    muuttui = true;     // merkkaukset näytetään kohdennussarakkeessa
                 if( muuttui && vanhat.at(i) != uudet.at(i))
                     rivi << QStringLiteral("%1 → %2").arg(vanhat.at(i).isEmpty() ? QStringLiteral("–") : vanhat.at(i),
                                                          uudet.at(i).isEmpty() ? QStringLiteral("–") : uudet.at(i));
@@ -937,6 +1019,10 @@ void TositeMuokkaus::lisaaVahvistukseen(McpVahvistus& v) const
             if( ero.kentat.contains(QStringLiteral("kumppani")))
                 rivi.last() += QObject::tr(" (kumppani: %1 → %2)").arg(kumppaniNimi(ero.ennen.value("kumppani")),
                                                                        kumppaniNimi(ero.jalkeen.value("kumppani")));
+            for(const QString& k : ero.kentat) {
+                if( sallitutKentat_.contains(k) && k != QLatin1String("merkkaukset"))
+                    rivi.last() += QStringLiteral(" (%1: %2 → %3)").arg(k, lyhyt(ero.ennen.value(k)), lyhyt(ero.jalkeen.value(k)));
+            }
             tyyli = McpVahvistus::Muutetaan;
         }
         v.rivit.append(rivi);
@@ -959,7 +1045,8 @@ void TositeMuokkaus::tallenna(Tallennusvalmis valmis, int aikarajaMs)
         valmis(Tallennettu(), QObject::tr("Tositetta ei tallennettu:\n- %1").arg(esteet.join(QStringLiteral("\n- "))));
         return;
     }
-    const int tila = uusi_ ? static_cast<int>(Tosite::KIRJANPIDOSSA) : alkuperainenTila_;
+    // Uudella tositteella alkuperainenTila_ = KIRJANPIDOSSA, ellei asetaUudenTila() muuttanut sitä
+    const int tila = alkuperainenTila_;
 
     struct Odotus {
         bool valmis = false;
@@ -1296,4 +1383,116 @@ void TositeMuokkaus::tarkistaErat(const QList<EraMuutos>& muutokset, const QSet<
         }
         jasenet();
     });
+}
+
+// ---------------------------------------------------------------------------
+// Laajennukset: uuden tositteen tila, liitteet, sallitut kenttämuutokset
+// ---------------------------------------------------------------------------
+
+void TositeMuokkaus::asetaUudenTila(int tila)
+{
+    if( uusi_)
+        alkuperainenTila_ = tila;
+}
+
+void TositeMuokkaus::salliKentanMuutos(const QString& kentta)
+{
+    sallitutKentat_.insert(kentta);
+}
+
+bool TositeMuokkaus::lueLiitetiedosto(const QString& polku, QByteArray& sisalto, LiiteTieto& tieto, QString& virhe)
+{
+    const QString natiivi = QDir::toNativeSeparators(polku);
+    QFileInfo info(polku);
+    if( polku.trimmed().isEmpty() || !info.isAbsolute()) {
+        virhe = QObject::tr("Liitteen polku \"%1\" ei ole absoluuttinen tiedostopolku.").arg(natiivi);
+        return false;
+    }
+    if( !info.exists() || !info.isFile()) {
+        virhe = QObject::tr("Liitetiedostoa %1 ei löydy (tai se ei ole tavallinen tiedosto).").arg(natiivi);
+        return false;
+    }
+    if( !info.isReadable()) {
+        virhe = QObject::tr("Liitetiedostoa %1 ei voi lukea.").arg(natiivi);
+        return false;
+    }
+    if( info.size() <= 0) {
+        virhe = QObject::tr("Liitetiedosto %1 on tyhjä.").arg(natiivi);
+        return false;
+    }
+    if( info.size() > LIITE_MAKSIMI) {
+        virhe = QObject::tr("Liitetiedosto %1 on liian suuri (%2 Mt). Kitsas hyväksyy enintään 10 Mt:n liitteen.")
+                    .arg(natiivi).arg(info.size() / (1024.0 * 1024.0), 0, 'f', 1);
+        return false;
+    }
+
+    QFile tiedosto(info.absoluteFilePath());
+    if( !tiedosto.open(QIODevice::ReadOnly)) {
+        virhe = QObject::tr("Liitetiedoston %1 avaaminen epäonnistui: %2").arg(natiivi, tiedosto.errorString());
+        return false;
+    }
+    sisalto = tiedosto.readAll();
+    tiedosto.close();
+    if( sisalto.size() != info.size() || sisalto.isEmpty()) {
+        virhe = QObject::tr("Liitetiedoston %1 lukeminen epäonnistui (luettiin %2 / %3 tavua).")
+                    .arg(natiivi).arg(sisalto.size()).arg(info.size());
+        return false;
+    }
+    if( sisalto.size() > LIITE_MAKSIMI) {
+        virhe = QObject::tr("Liitetiedosto %1 on liian suuri.").arg(natiivi);
+        return false;
+    }
+
+    const QString tyyppi = KpKysely::tiedostotyyppi(sisalto);
+    if( tyyppi == QLatin1String("application/octet-stream")) {
+        // Käyttöliittymä kysyisi tässä vahvistuksen ikkunalla – MCP ei lisää tunnistamattomia tiedostoja
+        virhe = QObject::tr("Liitetiedoston %1 tyyppiä ei tunnistettu. Kitsas ei välttämättä voi näyttää tiedostoa eikä "
+                            "sisällyttää sitä arkistoon; lisää se tarvittaessa Kitsaksessa. Tuetut: PDF, JPEG, PNG, XML, CSV, teksti.")
+                    .arg(natiivi);
+        return false;
+    }
+    const QByteArray alku = sisalto.left(128);
+    if( sisalto.size() > 100 * 1024 && (alku.contains(QByteArray("<html")) || alku.contains(QByteArray("<HTML")))) {
+        // LiitteetModel::esikasittely muuntaisi HTML:n PDF:ksi; koko voisi kasvaa yli rajan (ikkuna)
+        virhe = QObject::tr("Liitetiedosto %1 on suuri HTML-tiedosto. Tallenna se ensin PDF:ksi.").arg(natiivi);
+        return false;
+    }
+
+    tieto.nimi = info.fileName();
+    tieto.polku = info.absoluteFilePath();
+    tieto.tyyppi = tyyppi;
+    tieto.koko = sisalto.size();
+    tieto.tiiviste = QString::fromLatin1(QCryptographicHash::hash(sisalto, QCryptographicHash::Sha256).toHex().left(16));
+    return true;
+}
+
+bool TositeMuokkaus::lisaaLiite(const QByteArray& sisalto, const LiiteTieto& tieto, QString& virhe)
+{
+    if( sisalto.isEmpty() || sisalto.size() > LIITE_MAKSIMI) {
+        virhe = QObject::tr("Liitteen %1 koko ei kelpaa.").arg(tieto.nimi);
+        return false;
+    }
+    if( tieto.nimi.trimmed().isEmpty()) {
+        virhe = QObject::tr("Liitteen nimi puuttuu.");
+        return false;
+    }
+    if( KpKysely::tiedostotyyppi(sisalto) == QLatin1String("application/octet-stream")) {
+        virhe = QObject::tr("Liitteen %1 tyyppiä ei tunnistettu.").arg(tieto.nimi);
+        return false;
+    }
+    // Sama mekanismi kuin käyttöliittymässä: Liite tilassa TALLENNETTAVA, jonka Tosite::tallenna
+    // lähettää tositteen tallennuksen jälkeen (LiitteetModel::tallennaLiitteet -> Liite::tallenna).
+    // lisaa() (toisin kuin lisaaHeti) ei käynnistä tuontia eikä kysy mitään; esikasittely() voi
+    // pienentää kuvan JPEG:ksi kuten käyttöliittymässäkin. Kokoraja on tarkistettu etukäteen.
+    const int ennen = tosite_->liitteet()->tallennettaviaLiitteita();
+    if( !tosite_->liitteet()->lisaa(sisalto, tieto.nimi)) {
+        virhe = QObject::tr("Kitsas ei hyväksynyt liitettä %1.").arg(tieto.nimi);
+        return false;
+    }
+    if( tosite_->liitteet()->tallennettaviaLiitteita() != ennen + 1) {
+        virhe = QObject::tr("Liitteen %1 lisääminen tositteelle epäonnistui.").arg(tieto.nimi);
+        return false;
+    }
+    liitteet_.append(tieto);
+    return true;
 }

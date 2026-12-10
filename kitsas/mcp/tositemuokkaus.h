@@ -204,6 +204,62 @@ public:
     /** Euromerkkijonon tai luvun sentit */
     static qlonglong sentit(const QVariant& arvo);
 
+    // ---- laajennukset: uuden tositteen tila, liitteet, tiliotteet ---------------
+
+    /** Lisättävän liitteen tiedot (vahvistusikkunaa ja vastausta varten) */
+    struct LiiteTieto {
+        QString nimi;          ///< tiedoston nimi (näkyy Kitsaksessa)
+        QString polku;         ///< alkuperäinen paikallinen polku
+        QString tyyppi;        ///< MIME (KpKysely::tiedostotyyppi)
+        qint64 koko = 0;       ///< alkuperäisen tiedoston koko tavuina
+        QString tiiviste;      ///< SHA-256 (heksa, 16 ensimmäistä merkkiä)
+    };
+
+    /** Kitsaksen liitteen enimmäiskoko (LiitteetModel::esikasittely näyttää yli menevästä ikkunan) */
+    static constexpr qint64 LIITE_MAKSIMI = 10 * 1024 * 1024;
+
+    /**
+     * Lukee paikallisen liitetiedoston ja tarkistaa sen etukäteen niin, ettei
+     * Kitsaksen LiitteetModel::lisaa / esikasittely koskaan näytä ikkunaa:
+     * absoluuttinen polku, tavallinen luettava tiedosto, koko <= LIITE_MAKSIMI,
+     * tunnettu tiedostotyyppi (ei application/octet-stream), ei suurta HTML:ää.
+     */
+    static bool lueLiitetiedosto(const QString& polku, QByteArray& sisalto, LiiteTieto& tieto, QString& virhe);
+
+    /**
+     * Lisää liitteen tositteelle Kitsaksen omalla liitemekanismilla
+     * (LiitteetModel::lisaa -> Liite TALLENNETTAVA; Tosite::tallenna lähettää sen
+     * POST /liitteet/{tositeId} tositteen tallennuksen jälkeen, sama polku kuin käyttöliittymässä).
+     */
+    bool lisaaLiite(const QByteArray& sisalto, const LiiteTieto& tieto, QString& virhe);
+    /** Tällä kierroksella lisätyt (vielä tallentamattomat) liitteet */
+    QList<LiiteTieto> lisattavatLiitteet() const { return liitteet_; }
+
+    /** Uuden tositteen tallennustila (oletus KIRJANPIDOSSA; esim. Tosite::LUONNOS). Ei vaikuta ladattuun. */
+    void asetaUudenTila(int tila);
+
+    /**
+     * Sallii viennin kentän muuttumisen, vaikka se ei kuulu näytettäviin kenttiin
+     * (esim. "tyyppi" tiliotteen pankkiviennillä). Muutos näytetään eroissa.
+     */
+    void salliKentanMuutos(const QString& kentta);
+    /**
+     * Tositetyypeillä, joilla Tosite::tallennettava johtaa tositteen kumppanin vienneistä
+     * (tyyppi < MENO tai >= SIIRTO, esim. tiliote), kumppanin muutos on varoitus eikä este.
+     */
+    void salliJohdettuKumppani(bool sallitaan = true) { johdettuKumppani_ = sallitaan; }
+    /**
+     * Luonnostositteella (alkuperäinen tila < KIRJANPIDOSSA) muuttumattomat viennit, joilla
+     * ei ole tiliä (keskeneräinen tiliote), eivät estä tallennusta.
+     */
+    void salliKeskeneraisetEnnallaan(bool sallitaan = true) { keskeneraisetEnnallaan_ = sallitaan; }
+    /**
+     * Sallii kentän muutoksen myös viennillä, jonka ALV-ilmoitus on jo annettu (ALV-koodillinen
+     * vienti ilmoitetulla kaudella). Vain kentille, jotka eivät vaikuta ALV:iin, esim. "kohdennus"
+     * ja "merkkaukset". Oletuksena tällaisia ovat vain "era" ja "selite".
+     */
+    void salliAlvNeutraaliMuutos(const QString& kentta) { alvNeutraalitLisa_.insert(kentta); }
+
 private:
     TositeMuokkaus();
     void taytaSelitteet();
@@ -218,6 +274,11 @@ private:
     bool pvmMuutettu_ = false;
     bool otsikkoMuutettu_ = false;
     QSet<int> poistettavat_;     ///< alkuperäiset viennit, jotka asetaViennit() jätti pois tarkoituksella
+    QSet<QString> sallitutKentat_;   ///< salliKentanMuutos()
+    bool johdettuKumppani_ = false;
+    bool keskeneraisetEnnallaan_ = false;
+    QSet<QString> alvNeutraalitLisa_;   ///< salliAlvNeutraaliMuutos()
+    QList<LiiteTieto> liitteet_;
 
     QString kirjanpito_;
     YhteysModel* yhteys_ = nullptr;

@@ -11,6 +11,7 @@
 
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QJsonArray>
 #include <QString>
 #include <QList>
 #include <functional>
@@ -26,6 +27,9 @@ struct McpTulos
 {
     QJsonValue data;
     QString virhe;
+    /** Valinnaiset MCP-sisältölohkot, jotka lisätään JSON-tekstin perään,
+     *  esim. {"type":"image","data":<base64>,"mimeType":"image/png"} */
+    QJsonArray lisasisalto;
 
     static McpTulos ok(const QJsonValue& data) { McpTulos t; t.data = data; return t; }
     static McpTulos epaonnistui(const QString& virhe) { McpTulos t; t.virhe = virhe; return t; }
@@ -71,5 +75,9 @@ void rekisteroiBudjettiTyokalut(QList<McpTyokalu*>& lista);
 void rekisteroiEraTyokalut(QList<McpTyokalu*>& lista);
 void rekisteroiTarkastusTyokalut(QList<McpTyokalu*>& lista);
 void rekisteroiKorjausTyokalut(QList<McpTyokalu*>& lista);
+void rekisteroiLiiteTyokalut(QList<McpTyokalu*>& lista);
+void rekisteroiTilioteTyokalut(QList<McpTyokalu*>& lista);
+void rekisteroiLisaysTyokalut(QList<McpTyokalu*>& lista);
+void rekisteroiProjektiTyokalut(QList<McpTyokalu*>& lista);
 
 #endif // MCPTYOKALU_H

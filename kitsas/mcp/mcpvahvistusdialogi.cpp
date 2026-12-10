@@ -23,9 +23,13 @@
 #include <QTableWidget>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QElapsedTimer>
 #include <memory>
 
 namespace {
+
+int avoimiaDialogeja = 0;
+QElapsedTimer viimeksiSuljettu;   // käynnissä, kun yksikin dialogi on suljettu
 
 QWidget* emoikkuna()
 {
@@ -51,6 +55,19 @@ QWidget* emoikkuna()
 QString McpVahvistusDialogi::euroa(qlonglong sentit)
 {
     return QLocale().toString(sentit / 100.0, 'f', 2) + QStringLiteral(" €");
+}
+
+bool McpVahvistusDialogi::odottaaKayttajaa(int jalkiaikaSekuntia)
+{
+    if( avoimiaDialogeja > 0)
+        return true;
+    return viimeksiSuljettu.isValid() && viimeksiSuljettu.elapsed() < qint64(jalkiaikaSekuntia) * 1000;
+}
+
+McpVahvistusDialogi::~McpVahvistusDialogi()
+{
+    avoimiaDialogeja--;
+    viimeksiSuljettu.start();
 }
 
 void McpVahvistusDialogi::kysy(const McpVahvistus &vahvistus, std::function<void (bool)> vastaus, int aikarajaSekuntia)
@@ -146,6 +163,7 @@ void McpVahvistusDialogi::kysyBudjetti(const QString &kirjanpito, const QString 
 McpVahvistusDialogi::McpVahvistusDialogi(QWidget *parent, const McpVahvistus &v, int aikarajaSekuntia)
     : QDialog(parent), jaljella_(qMax(1, aikarajaSekuntia))
 {
+    avoimiaDialogeja++;
     setWindowTitle(v.ikkunanOtsikko.isEmpty() ? tr("Vahvista muutos (MCP)") : v.ikkunanOtsikko);
     setWindowFlag(Qt::WindowStaysOnTopHint, true);
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
@@ -244,6 +262,11 @@ McpVahvistusDialogi::McpVahvistusDialogi(QWidget *parent, const McpVahvistus &v,
     QPushButton* hyvaksy = napit->addButton(v.hyvaksyNappi.isEmpty() ? tr("Hyväksy muutos") : v.hyvaksyNappi,
                                             QDialogButtonBox::AcceptRole);
     QPushButton* peruuta = napit->addButton(tr("Peruuta"), QDialogButtonBox::RejectRole);
+    pysaytaNappi_ = napit->addButton(tr("Pysäytä aikaraja"), QDialogButtonBox::ActionRole);
+    pysaytaNappi_->setToolTip(tr("Pysäyttää laskurin, jotta voit tarkistaa rivit rauhassa. "
+                                 "Ikkuna pysyy auki, kunnes hyväksyt tai peruutat."));
+    pysaytaNappi_->setAutoDefault(false);
+    connect(pysaytaNappi_, &QPushButton::clicked, this, &McpVahvistusDialogi::pysaytaAikaraja);
     hyvaksy->setAutoDefault(false);
     hyvaksy->setDefault(false);
     peruuta->setAutoDefault(true);
@@ -253,8 +276,9 @@ McpVahvistusDialogi::McpVahvistusDialogi(QWidget *parent, const McpVahvistus &v,
     leiska->addWidget(napit);
     peruuta->setFocus();
 
-    // Aikaraja: MCP-palvelin katkaisee työkalun 120 sekunnissa, joten dialogi
-    // sulkeutuu itsestään ennen sitä (muuttamatta mitään).
+    // Aikaraja: dialogi sulkeutuu itsestään (muuttamatta mitään), ellei
+    // käyttäjä pysäytä laskuria. MCP-palvelin ei katkaise työkalua, kun
+    // vahvistus on auki (ks. odottaaKayttajaa).
     laskuri_ = new QTimer(this);
     laskuri_->setInterval(1000);
     connect(laskuri_, &QTimer::timeout, this, [this] {
@@ -272,7 +296,25 @@ McpVahvistusDialogi::McpVahvistusDialogi(QWidget *parent, const McpVahvistus &v,
 
 void McpVahvistusDialogi::paivitaLaskuri()
 {
+    if( pysaytetty_) {
+        laskuriLabel_->setText(
+            tr("<b>Aikaraja on pysäytetty.</b> Tarkista muutokset rauhassa ja valitse lopuksi "
+               "hyväksyntä tai Peruuta. Jos avustajan pyyntö ehtii sillä välin aikakatkaista "
+               "avustajan päässä, tarkista lopputulos Kitsaksesta ennen kuin pyydät toistamaan muutoksen."));
+        return;
+    }
     laskuriLabel_->setText(
-        tr("Vastaa %1 sekunnin kuluessa (MCP-pyynnön aikaraja on 2 minuuttia). "
+        tr("Vastaa %1 sekunnin kuluessa tai pysäytä aikaraja. "
            "Jos et vastaa, ikkuna sulkeutuu eikä mitään muuteta.").arg(jaljella_));
+}
+
+void McpVahvistusDialogi::pysaytaAikaraja()
+{
+    if( pysaytetty_)
+        return;
+    pysaytetty_ = true;
+    laskuri_->stop();
+    pysaytaNappi_->setEnabled(false);
+    laskuriLabel_->setTextFormat(Qt::RichText);
+    paivitaLaskuri();
 }

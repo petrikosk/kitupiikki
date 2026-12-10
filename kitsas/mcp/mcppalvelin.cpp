@@ -9,6 +9,7 @@
 #include "mcppalvelin.h"
 #include "mcptyokalu.h"
 #include "mcpasetukset.h"
+#include "mcpvahvistusdialogi.h"
 
 #include "db/kirjanpito.h"
 #include "db/yhteysmodel.h"
@@ -44,7 +45,10 @@ const char* OHJEET =
     "Kaikki muutokset (budjetti, erien kohdistus, tositteiden korjaus, korjaustositteet) "
     "tehdään ensin kuivaharjoituksena; näytä muutokset käyttäjälle. Varsinainen tallennus "
     "vaatii aina käyttäjän hyväksynnän Kitsaksen omassa vahvistusikkunassa. "
-    "Tase-erien selvittelyyn: tase_erat ja eran_viennit; virheiden etsintään: tarkasta_kirjanpito.";
+    "Tase-erien selvittelyyn: tase_erat ja eran_viennit; virheiden etsintään: tarkasta_kirjanpito. "
+    "Liitteiden (esim. PDF-tiliote, lasku) sisällön saa työkalulla liite; tiliotteen rivit ja "
+    "kohdistusehdotukset työkalulla tiliote. Uudet tositteet: tosite_lisaa; tiliotteen rivien "
+    "kohdistus: tiliote_kohdista.";
 
 bool vakioaikainenVertailu(const QByteArray& a, const QByteArray& b)
 {
@@ -95,6 +99,10 @@ McpPalvelin::McpPalvelin(QObject *parent) : QObject(parent)
     rekisteroiEraTyokalut(tyokalut_);
     rekisteroiTarkastusTyokalut(tyokalut_);
     rekisteroiKorjausTyokalut(tyokalut_);
+    rekisteroiLiiteTyokalut(tyokalut_);
+    rekisteroiTilioteTyokalut(tyokalut_);
+    rekisteroiLisaysTyokalut(tyokalut_);
+    rekisteroiProjektiTyokalut(tyokalut_);
 }
 
 McpPalvelin::~McpPalvelin()
@@ -234,11 +242,25 @@ void McpPalvelin::kutsuTyokalua(const QJsonObject &params, std::function<void (c
     const QString kirjanpito = kirjanpidonNimi();
     const QString tyyppi = kp()->onkoPilvessa() ? QStringLiteral("pilvi") : QStringLiteral("paikallinen");
 
-    QTimer::singleShot(TYOKALUN_AIKAKATKAISU, this, [palautettu, tulos, nimi] {
-        if( *palautettu ) return;
+    // Aikakatkaisu. Jos käyttäjä on vahvistamassa muutosta (dialogi auki tai juuri
+    // hyväksytty ja tallennus käynnissä), odotetaan: käyttäjä voi pysäyttää
+    // dialogin aikarajan ja lukea muutokset rauhassa.
+    QTimer* aikavahti = new QTimer(this);
+    aikavahti->setSingleShot(true);
+    connect(aikavahti, &QTimer::timeout, this, [aikavahti, palautettu, tulos, nimi] {
+        if( *palautettu ) {
+            aikavahti->deleteLater();
+            return;
+        }
+        if( McpVahvistusDialogi::odottaaKayttajaa()) {
+            aikavahti->start(5000);
+            return;
+        }
         *palautettu = true;
+        aikavahti->deleteLater();
         tulos(tekstiTulos(tr("Työkalu %1 ei valmistunut ajoissa.").arg(nimi), true));
     });
+    aikavahti->start(TYOKALUN_AIKAKATKAISU);
 
     tyokalu->suorita(parametrit, [palautettu, tulos, nimi, kirjanpito, tyyppi, vahti](const McpTulos& t) {
         if( *palautettu ) return;
@@ -254,6 +276,12 @@ void McpPalvelin::kutsuTyokalua(const QJsonObject &params, std::function<void (c
             {"tulos", t.data}
         };
         QJsonObject vastaus = tekstiTulos(QString::fromUtf8(QJsonDocument(runko).toJson(QJsonDocument::Compact)), false);
+        if( !t.lisasisalto.isEmpty()) {
+            QJsonArray sisalto = vastaus.value("content").toArray();
+            for(const QJsonValue& lohko : t.lisasisalto)
+                sisalto.append(lohko);
+            vastaus.insert("content", sisalto);
+        }
         vastaus.insert("structuredContent", runko);
         tulos(vastaus);
     });
