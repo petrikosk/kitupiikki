@@ -1,0 +1,201 @@
+# Kitsas (oma build, MCP) – julkaisu Windowsille ja Fedoralle
+#
+# - windows: Qt 6 + MSVC, windeployqt, zip ja Inno Setup -asennusohjelma
+#   (asennus/kitsas-mcp.iss)
+# - fedora:  RPM-paketti Fedora-kontissa (asennus/kitsas-mcp.spec)
+# - release: kun puskettu tagi alkaa "v" (esim. v1.0-mcp), kokoaa tiedostot
+#   GitHub-releaseen
+#
+# Jokainen mcp-server-haaran pusku tuottaa paketit ajon artefakteiksi (30 pv).
+# Ajon voi käynnistää myös käsin (Actions → Release → Run workflow).
+
+name: Release
+
+on:
+  push:
+    branches: [mcp-server]
+    tags: ['v*']
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # aqtinstall ei vielä tue Qt 6.11–6.12:ta (Updates.xml-tarkistussumma puuttuu)
+  QT_VERSION: '6.10.3'
+  OPENJPEG_VERSION: '2.5.0'
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: 'qtwebengine qtpdf qtpositioning qtwebchannel qt5compat'
+          cache: true
+
+      - name: MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: OpenJPEG
+        shell: pwsh
+        run: |
+          $v = "${{ env.OPENJPEG_VERSION }}"
+          $zip = "$env:RUNNER_TEMP\openjpeg.zip"
+          Invoke-WebRequest "https://github.com/uclouvain/openjpeg/releases/download/v$v/openjpeg-v$v-windows-x64.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\openjpeg"
+          $dir = Get-ChildItem "$env:RUNNER_TEMP\openjpeg" -Directory -Recurse |
+                 Where-Object { Test-Path (Join-Path $_.FullName 'lib\openjp2.lib') } | Select-Object -First 1
+          if (-not $dir) { throw "openjp2.lib ei löytynyt" }
+          "OPENJPEG_DIR=$($dir.FullName)" >> $env:GITHUB_ENV
+
+      - name: Versio
+        id: versio
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") { $n = "${{ github.ref_name }}" }
+          else { $n = "${{ github.ref_name }}-$("${{ github.sha }}".Substring(0,7))" }
+          $n = $n -replace '[^A-Za-z0-9._-]', '-'
+          "nimi=$n" >> $env:GITHUB_OUTPUT
+
+      - name: Käännös
+        shell: cmd
+        run: |
+          mkdir build
+          cd build
+          qmake ..\kitsas\kitsas.pro "CONFIG+=release" "QMAKE_CXXFLAGS+=/MP"
+          if errorlevel 1 exit /b 1
+          nmake
+          if errorlevel 1 exit /b 1
+
+      - name: Paketointi
+        shell: pwsh
+        run: |
+          $dist = "dist\Kitsas"
+          New-Item -ItemType Directory -Force $dist | Out-Null
+          Copy-Item build\release\kitsas.exe $dist
+          Copy-Item "$env:OPENJPEG_DIR\bin\openjp2.dll" $dist
+          windeployqt --release --compiler-runtime --no-translations "$dist\kitsas.exe"
+          if ($LASTEXITCODE -ne 0) { throw "windeployqt epäonnistui" }
+          Copy-Item LICENSE $dist
+          Compress-Archive -Path "$dist\*" -DestinationPath "dist\Kitsas-MCP-${{ steps.versio.outputs.nimi }}-windows-x64.zip"
+
+      - name: Asennusohjelma (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress | Out-Null
+            $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" | Select-Object -First 1
+          }
+          $exe = if ($iscc.Source) { $iscc.Source } else { $iscc.FullName }
+          & $exe "/DAppVersion=${{ steps.versio.outputs.nimi }}" "/DSourceDir=$PWD\dist\Kitsas" "/DOutputDir=$PWD\dist" asennus\kitsas-mcp.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup epäonnistui" }
+
+      - name: Artefakti
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/*.zip
+            dist/*-asennus.exe
+          retention-days: 30
+
+  fedora:
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Työkalut
+        run: dnf -y install rpm-build rpmdevtools dnf-plugins-core tar gzip
+
+      - uses: actions/checkout@v4
+
+      - name: Versio
+        id: versio
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            # RPM:n Version ei salli väliviivaa: v1.0-mcp → 1.0~mcp
+            v="${{ github.ref_name }}"; v="${v#v}"; v="${v//-/\~}"
+          else
+            v="0~git$(echo ${{ github.sha }} | cut -c1-7)"
+          fi
+          v="$(echo "$v" | tr -c 'A-Za-z0-9.~_\n' '_')"
+          echo "ver=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Riippuvuudet
+        run: dnf -y builddep asennus/kitsas-mcp.spec --define "ver ${{ steps.versio.outputs.ver }}"
+
+      - name: Lähdepaketti
+        run: |
+          ver="${{ steps.versio.outputs.ver }}"
+          rpmdev-setuptree
+          tar --exclude=.git --transform "s,^\.,kitsas-mcp-$ver," \
+              -czf ~/rpmbuild/SOURCES/kitsas-mcp-$ver.tar.gz .
+
+      - name: RPM
+        run: |
+          rpmbuild -bb asennus/kitsas-mcp.spec \
+            --define "ver ${{ steps.versio.outputs.ver }}" --define "rel 1" \
+            --define "_smp_mflags -j$(nproc)"
+          mkdir -p dist
+          find ~/rpmbuild/RPMS -name 'kitsas-mcp-*.rpm' ! -name '*debug*' -exec cp {} dist/ \;
+          ls -l dist
+
+      - name: Artefakti
+        uses: actions/upload-artifact@v4
+        with:
+          name: fedora
+          path: dist/*.rpm
+          retention-days: 30
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [windows, fedora]
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*-asennus.exe
+            dist/*.zip
+            dist/*.rpm
+          name: Kitsas MCP ${{ github.ref_name }}
+          body: |
+            Kitsas-kirjanpito-ohjelman oma build, jossa on sisäänrakennettu MCP-palvelin
+            tekoälyavustajia varten (haara mcp-server). Ei virallinen Kitsas Oy:n julkaisu.
+
+            **Windows:** aja Kitsas-MCP-…-asennus.exe. Se asentuu omaan kansioonsa
+            ("Kitsas MCP") eikä korvaa virallista Kitsasta. Asetukset ja
+            pilvikirjautuminen ovat yhteiset. Vaihtoehtoisesti pura zip ja käynnistä kitsas.exe.
+            Asennusohjelmaa ei ole allekirjoitettu, joten Windows SmartScreen
+            varoittaa ensimmäisellä kerralla (Lisätietoja → Suorita silti).
+
+            **Fedora:** `sudo dnf install ./kitsas-mcp-*.rpm`. Komento on `kitsas-mcp`,
+            ja sovellusvalikkoon tulee "Kitsas MCP". Paketti on käännetty uusimmalle
+            Fedoralle, ja Qt-riippuvuudet tulevat Fedoran omista paketeista.
+
+            MCP otetaan käyttöön Kitsaksen asetuksista (MCP-yhteys).
