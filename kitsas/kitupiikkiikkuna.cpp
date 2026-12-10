@@ -100,7 +100,7 @@ KitupiikkiIkkuna::KitupiikkiIkkuna(QWidget *parent) : QMainWindow(parent),
     connect(kp()->pilvi(), &PilviModel::kirjauduttu, this, &KitupiikkiIkkuna::paivitaAktiivisuudet);
 
     setWindowIcon(QIcon(":/pic/Possu64.png"));
-    setWindowTitle( QString("%1 %2").arg(qApp->applicationName(), qApp->applicationVersion()));
+    setWindowTitle( QString("%1 %2 (%3)").arg(qApp->applicationName(), qApp->applicationVersion(), KITSAS_MUOKATTU));
 
     kirjaussivu =  new KirjausSivu(this);
 
@@ -239,9 +239,9 @@ void KitupiikkiIkkuna::paivitaAktiivisuudet()
         const QString& nimi = kp()->asetukset()->nimi();
 
         if( Kirjanpito::db()->onkoHarjoitus())
-            setWindowTitle( QString("%1 - %2 %3 [%4]").arg(nimi, qApp->applicationName(),  qApp->applicationVersion(), tr("Harjoittelu") ));
+            setWindowTitle( QString("%1 - %2 %3 (%4) [%5]").arg(nimi, qApp->applicationName(),  qApp->applicationVersion(), KITSAS_MUOKATTU, tr("Harjoittelu") ));
         else
-            setWindowTitle( tr("%1 - %2 %3").arg(nimi, qApp->applicationName(), qApp->applicationVersion()));
+            setWindowTitle( tr("%1 - %2 %3 (%4)").arg(nimi, qApp->applicationName(), qApp->applicationVersion(), KITSAS_MUOKATTU));
 
         harjoitusDock->setVisible( Kirjanpito::db()->onkoHarjoitus());
 
@@ -261,7 +261,7 @@ void KitupiikkiIkkuna::paivitaAktiivisuudet()
     } else {
         for(int i=KIRJAUSSIVU; i < MAARITYSSIVU; i++ )
             sivuaktiot[i]->setEnabled(false);
-        setWindowTitle(tr("Kitsas %1").arg(qApp->applicationVersion()));
+        setWindowTitle(tr("Kitsas %1 (%2)").arg(qApp->applicationVersion(), KITSAS_MUOKATTU));
         sivuaktiot[LISAOSASIVU]->setVisible(false);
     }
 

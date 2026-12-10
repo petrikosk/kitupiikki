@@ -1,7 +1,7 @@
 ; Kitsas (MCP-build) – Inno Setup -asennusohjelma
 ;
-; Ei virallinen Kitsas Oy:n julkaisu. Asentuu Kitsas-kansioon; jos koneella on
-; virallinen Kitsas, poista se ensin, jotta asennukset eivät mene päällekkäin. Käännös (CI tekee tämän):
+; Muokattu versio Kitsaasta. Kitsas Oy ei tarjoa mitään tukea tälle muokatulle ohjelmistolle.
+; Asentuu Kitsas-kansioon; jos koneella on alkuperäinen Kitsas, poista se ensin. Käännös (CI tekee tämän):
 ;   iscc /DAppVersion=1.2.3 /DSourceDir=..\dist\Kitsas /DOutputDir=..\dist asennus\kitsas.iss
 
 #ifndef AppVersion
@@ -21,11 +21,11 @@
 AppId={{81A9F168-7974-4001-B796-D48D92EE6167}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppVerName={#AppName} {#AppVersion}
+AppVerName={#AppName} {#AppVersion} (muokattu versio, MCP-build)
 AppPublisher=petrikosk/kitupiikki (MCP-build)
 AppPublisherURL=https://github.com/petrikosk/kitupiikki
 AppSupportURL=https://github.com/petrikosk/kitupiikki
-AppComments=Kitsas-kirjanpito-ohjelman oma build, jossa on MCP-palvelin tekoälyavustajia varten. Ei virallinen Kitsas Oy:n julkaisu.
+AppComments=Muokattu versio Kitsas-kirjanpito-ohjelmasta, jossa on MCP-palvelin tekoälyavustajia varten. Kitsas Oy ei tarjoa mitään tukea tälle muokatulle ohjelmistolle.
 DefaultDirName={autopf}\Kitsas
 DefaultGroupName=Kitsas
 DisableProgramGroupPage=yes

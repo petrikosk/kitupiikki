@@ -4,7 +4,7 @@
 #   git archive --prefix=kitsas-$VER/ -o ~/rpmbuild/SOURCES/kitsas-$VER.tar.gz HEAD
 #   rpmbuild -bb asennus/kitsas.spec --define "ver $VER" --define "rel 1"
 #
-# Ei virallinen Kitsas Oy:n julkaisu; virallinen Kitsas jaetaan omaa kanavaansa.
+# Muokattu versio Kitsaasta. Kitsas Oy ei tarjoa mitään tukea tälle muokatulle ohjelmistolle.
 
 %{!?ver: %global ver 0.0.0}
 %{!?rel: %global rel 1}
@@ -37,11 +37,12 @@ Requires:       qt6-qtsvg
 Requires:       hicolor-icon-theme
 
 %description
-Kitsas-kirjanpito-ohjelman oma build (haara mcp-server), jossa on
+Muokattu versio Kitsas-kirjanpito-ohjelmasta (haara mcp-server), jossa on
 sisäänrakennettu MCP-palvelin (Model Context Protocol) tekoälyavustajia
 varten. Avustaja voi lukea kirjanpitoa ja ehdottaa muutoksia, jotka
-tallennetaan vain käyttäjän vahvistuksella. Ei virallinen Kitsas Oy:n
-julkaisu.
+tallennetaan vain käyttäjän vahvistuksella.
+
+Kitsas Oy ei tarjoa mitään tukea tälle muokatulle ohjelmistolle.
 
 %prep
 %autosetup -n %{name}-%{version}

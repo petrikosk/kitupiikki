@@ -1,4 +1,22 @@
 # Kitsas
+
+> **Muokattu versio (MCP-build).** Tämä haara (`mcp-server`) on muokattu versio
+> Kitsaksesta. Kitsas Oy ei tarjoa mitään tukea tälle muokatulle ohjelmistolle.
+> Virheistä ja kysymyksistä ilmoita tämän repositorion kautta.
+>
+> Muutokset alkuperäiseen (joulukuu 2026):
+> - Sisäänrakennettu MCP-palvelin (Model Context Protocol) tekoälyavustajia varten,
+>   hakemisto [`kitsas/mcp`](kitsas/mcp), suunnitelma ja tila
+>   [`kitsas/mcp/SUUNNITELMA.md`](kitsas/mcp/SUUNNITELMA.md)
+> - MCP-yhteyden asetussivu (`kitsas/maaritys/maarityssivu.*`) ja palvelimen
+>   käynnistys (`kitsas/kitupiikkiikkuna.cpp`), muokattua versiota koskeva ilmoitus
+>   aloitussivulla ja ikkunan otsikossa
+> - Windows-käännös MSVC:llä (`kaanna-msvc.bat`, `kitsas/kitsas.pro`)
+> - Paketointi ja julkaisu: [`asennus/`](asennus), [`.github/workflows/release.yml`](.github/workflows/release.yml)
+>
+> Valmiit paketit (Windows-asennusohjelma, Fedora-RPM) ja niitä vastaava lähdekoodi
+> löytyvät tämän repositorion [Releases](https://github.com/petrikosk/kitupiikki/releases)-sivulta.
+
 Ykkösversio julkaistu nimellä [Kitupiikki](https://kitupiikki.info)
 
 ![Kitsas](https://raw.githubusercontent.com/artoh/kitupiikki/master/kitsas/pic/kitsas150.png)

@@ -27,6 +27,10 @@
 #define KITSAS_VERSIO "5.12"
 #define KITSAS_BUILD  "A"
 
+// Muokattu versio (MCP-build): näytetään ikkunan otsikossa ja aloitussivulla.
+// KITSAS_VERSIO pidetään ennallaan, koska se lähetetään Kitsaan palvelimelle.
+#define KITSAS_MUOKATTU "MCP-build"
+
 // #define KITSAS_PORTABLE  // Windowsin Portable-versiossa (ei asenneta)
 // #define KITSAS_DEVEL
 

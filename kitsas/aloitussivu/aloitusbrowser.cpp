@@ -136,6 +136,12 @@ void AloitusBrowser::paivitaTestiVinkki()
     if( QString(KITSAS_VERSIO).contains("-") ) {
         vinkkaa("testaus", tr("Kehitysversio käytössä"), tr("Käytössäsi on Kitsaan kehitysversio, jota ei välttämättä ole vielä testattu kattavasti."), QString(), "tietyo.png");
     }
+#ifdef KITSAS_MUOKATTU
+    vinkkaa("muokattu", tr("Muokattu versio (%1)").arg(KITSAS_MUOKATTU),
+            tr("Tämä on muokattu versio Kitsaasta, jossa on MCP-palvelin tekoälyavustajia varten. "
+               "Kitsas Oy ei tarjoa mitään tukea tälle muokatulle ohjelmistolle."),
+            QString(), "tietyo.png");
+#endif
 }
 
 void AloitusBrowser::paivitaTiliointiVinkki()

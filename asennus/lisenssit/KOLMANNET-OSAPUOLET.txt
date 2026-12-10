@@ -1,0 +1,33 @@
+Kolmansien osapuolten komponentit
+=================================
+
+Kitsas on lisensoitu GNU General Public License 3 -lisenssillä (LICENSE).
+Windows-paketissa on lisäksi seuraavat komponentit omine lisensseineen.
+
+
+Qt 6 (The Qt Company Ltd.)
+--------------------------
+Qt-kirjastot (Qt6*.dll ja Qt-liitännäiset) on lisensoitu GNU Lesser General
+Public License 3 -lisenssillä (LGPL-3.0.txt) tai GPL 3:lla. Kirjastot on
+linkitetty dynaamisesti, joten ne voi vaihtaa omiin käännöksiin.
+Qt:n lähdekoodi: https://download.qt.io/official_releases/qt/
+Qt:n omien kolmansien osapuolten komponenttien lisenssit:
+https://doc.qt.io/qt-6/licenses-used-in-qt.html
+
+Qt WebEngine (QtWebEngineProcess.exe, Qt6WebEngineCore.dll) sisältää
+Chromium-projektin koodia useilla avoimen lähdekoodin lisensseillä:
+https://doc.qt.io/qt-6/qtwebengine-licensing.html
+
+Qt PDF sisältää PDFium-kirjaston (BSD-3-Clause / Apache-2.0).
+
+
+OpenJPEG (openjp2.dll)
+----------------------
+BSD-2-Clause, katso OpenJPEG-LICENSE.txt.
+Lähdekoodi: https://github.com/uclouvain/openjpeg
+
+
+Microsoft Visual C++ -ajonaikaiset kirjastot
+--------------------------------------------
+Jaetaan Microsoftin Visual Studio -lisenssin uudelleenjakoehtojen mukaisesti
+(vc_redist / VCRUNTIME*.dll, MSVCP*.dll).

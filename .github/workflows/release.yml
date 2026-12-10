@@ -89,7 +89,8 @@ jobs:
           Copy-Item "$env:OPENJPEG_DIR\bin\openjp2.dll" $dist
           windeployqt --release --compiler-runtime --no-translations "$dist\kitsas.exe"
           if ($LASTEXITCODE -ne 0) { throw "windeployqt epäonnistui" }
-          Copy-Item LICENSE $dist
+          Copy-Item LICENSE, README.md $dist
+          Copy-Item asennus\lisenssit $dist -Recurse
           Compress-Archive -Path "$dist\*" -DestinationPath "dist\kitsas-${{ steps.versio.outputs.nimi }}-windows-x64.zip"
 
       - name: Asennusohjelma (Inno Setup)
@@ -185,8 +186,15 @@ jobs:
             dist/*.rpm
           name: Kitsas ${{ github.ref_name }}
           body: |
-            Kitsas-kirjanpito-ohjelman oma build, jossa on sisäänrakennettu MCP-palvelin
-            tekoälyavustajia varten (haara mcp-server). Ei virallinen Kitsas Oy:n julkaisu.
+            **Muokattu versio** Kitsas-kirjanpito-ohjelmasta, jossa on sisäänrakennettu
+            MCP-palvelin tekoälyavustajia varten (haara mcp-server). Kitsas Oy ei tarjoa mitään tukea tälle muokatulle ohjelmistolle.
+            Muutokset on kuvattu README:ssä.
+
+            Lisenssi: GNU GPL 3 alkuperäisen Kitsaan lisäehdoin (LICENSE, README).
+            Tätä julkaisua vastaava lähdekoodi on tagissa ${{ github.ref_name }}
+            (Source code -paketit alla). Windows-paketin kolmansien osapuolten
+            komponenttien (Qt, OpenJPEG, MSVC-ajonaikaiset kirjastot) lisenssit ovat
+            asennuskansion lisenssit-hakemistossa.
 
             **Windows:** aja kitsas-…-asennus.exe. Jos koneella on virallinen Kitsas,
             poista se ensin. Asetukset ja pilvikirjautuminen säilyvät.
