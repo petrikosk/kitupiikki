@@ -310,6 +310,9 @@ public:
             "D=menot, DP=poistot, H1..Hn=otsikkotaso), tyyppi (tyyppikoodin kuvaus), luonne selkokielisenä "
             "(vastaavaa, vastattavaa, tulo, meno tai otsikko), tila (käytössä/suosikki/piilossa) sekä "
             "alvlaji, alvlaji_nimi ja alvprosentti, jos tilille on asetettu oletus-alv. "
+            "Poistokelpoisen omaisuuden tileillä (tyyppikoodi AP...) lisäksi poisto {poistotili, poistotili_nimi, "
+            "tapa (tasapoisto|menojaannospoisto), poistoaika_kk ja poistoaika_vuotta tai prosentti}; "
+            "poistotili null = poistotiliä ei ole asetettu. "
             "Suodata parametreilla haku (tilinumeron alku tai nimen osa) ja tyyppi (tyyppikoodin alku). "
             "Tulos on sivutettu: {rivit, yhteensa, siirtyma, raja, lisaa}; jos lisaa=true, hae seuraava sivu "
             "kasvattamalla siirtymää.");
@@ -411,6 +414,28 @@ public:
                 if( !alvnimi.isEmpty())
                     rivi.insert("alvlaji_nimi", alvnimi);
                 rivi.insert("alvprosentti", McpApu::euro(tili->alvprosentti()));
+            }
+
+            // Poistokelpoinen omaisuus (APT tasapoisto, APM menojäännöspoisto)
+            if( koodi.startsWith("AP")) {
+                QJsonObject poisto;
+                const int poistotili = tili->luku("poistotili");
+                poisto.insert("poistotili", poistotili ? QJsonValue(poistotili) : QJsonValue());
+                if( poistotili) {
+                    const Tili* pt = tilit->tili(poistotili);
+                    if( pt)
+                        poisto.insert("poistotili_nimi", pt->nimi());
+                }
+                if( koodi.startsWith("APT")) {
+                    poisto.insert("tapa", QStringLiteral("tasapoisto"));
+                    const int kk = tili->luku("tasaerapoisto");
+                    poisto.insert("poistoaika_kk", kk);
+                    poisto.insert("poistoaika_vuotta", kk / 12.0);
+                } else if( koodi.startsWith("APM")) {
+                    poisto.insert("tapa", QStringLiteral("menojaannospoisto"));
+                    poisto.insert("prosentti", tili->luku("menojaannospoisto"));
+                }
+                rivi.insert("poisto", poisto);
             }
             kaikki.append(rivi);
         }
