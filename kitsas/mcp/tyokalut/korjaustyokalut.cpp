@@ -230,6 +230,7 @@ struct VientiSyote
     bool onEra = false;         int era = 0;
     bool onPvm = false;         QDate pvm;
     bool onKumppani = false;    int kumppani = 0;
+    bool onPoistoaika = false;  int poistoaika = 0;     // kuukautta, tasapoistoerän avaus
 };
 
 /**
@@ -325,6 +326,13 @@ bool lueVienti(const QJsonValue& arvo, bool uusi, bool salliPvm, VientiSyote& s,
         }
         s.onEra = true;
     }
+    if( annettu(o, "poistoaika_kk")) {
+        if( !kokonaisluku(o.value("poistoaika_kk"), s.poistoaika) || s.poistoaika < 0 || s.poistoaika > 1200) {
+            virhe = QObject::tr("%1: poistoaika_kk pitää olla kuukausien määrä 0–1200.").arg(kuka);
+            return false;
+        }
+        s.onPoistoaika = true;
+    }
     if( salliPvm && annettu(o, "pvm")) {
         s.pvm = QDate::fromString(o.value("pvm").toString().trimmed(), Qt::ISODate);
         if( !s.pvm.isValid()) {
@@ -363,6 +371,7 @@ void sovella(TositeVienti& v, const VientiSyote& s, const QMap<int, QString>& ku
         const int era = (s.era == Kitsas::UUSI_ERA && v.id()) ? v.id() : s.era;
         v.setEra(era);
     }
+    if( s.onPoistoaika) v.setTasaerapoisto(s.poistoaika);
     if( s.onKumppani) {
         QVariantMap kumppani;
         kumppani.insert("id", s.kumppani);
@@ -780,6 +789,7 @@ public:
                             "alvkoodi": {"type": "integer", "description": "ALV-koodi (esim. 0 = ei alv, 11 = myynti netto, 21 = osto netto)."},
                             "alvprosentti": {"type": ["number", "string"], "description": "ALV-prosentti, esim. 25.5."},
                             "selite": {"type": "string"},
+                            "poistoaika_kk": {"type": "integer", "description": "Tasapoistotilin (APT) erän poistoaika kuukausina; tallentuu erän avaavaan vientiin, josta Kitsaan poistolaskelma sen lukee. 0 poistaa."},
                             "era_id": {"type": "integer", "description": "0 = ei erää, -1 tai oma vienti_id = uusi erä, muuten erän avaavan viennin id."}
                         },
                         "required": ["vienti_id"]
@@ -795,6 +805,7 @@ public:
                             "debet": {"type": ["number", "string"]},
                             "kredit": {"type": ["number", "string"]},
                             "selite": {"type": "string", "description": "Oletus: tositteen otsikko."},
+                            "poistoaika_kk": {"type": "integer", "description": "Tasapoistotilin (APT) erän poistoaika kuukausina; tallentuu erän avaavaan vientiin, josta Kitsaan poistolaskelma sen lukee. 0 poistaa."},
                             "kohdennus": {"type": "integer"},
                             "alvkoodi": {"type": "integer"},
                             "alvprosentti": {"type": ["number", "string"]},
@@ -1076,6 +1087,7 @@ public:
                             "debet": {"type": ["number", "string"]},
                             "kredit": {"type": ["number", "string"]},
                             "selite": {"type": "string", "description": "Oletus: otsikko."},
+                            "poistoaika_kk": {"type": "integer", "description": "Tasapoistotilin (APT) erän poistoaika kuukausina; tallentuu erän avaavaan vientiin, josta Kitsaan poistolaskelma sen lukee. 0 poistaa."},
                             "kohdennus": {"type": "integer"},
                             "alvkoodi": {"type": "integer"},
                             "alvprosentti": {"type": ["number", "string"]},

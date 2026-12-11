@@ -440,6 +440,8 @@ QJsonObject tositeJson(const QVariantMap& map)
                 eraJson.insert("saldo", McpApu::euro(euroa(era.value("saldo"))));
             vienti.insert("era", eraJson);
         }
+        if( vmap.value("tasaerapoisto").toInt() > 0)
+            vienti.insert("poistoaika_kk", vmap.value("tasaerapoisto").toInt());
 
         const QString jaksoalkaa = pvmTeksti(vmap.value("jaksoalkaa"));
         if( !jaksoalkaa.isEmpty()) {
