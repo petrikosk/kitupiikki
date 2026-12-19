@@ -159,11 +159,14 @@ jobs:
           iconutil -c icns build/kitsas.iconset -o build/kitsas.icns
 
       - name: Käännös
+        # Qt 6.10:n qyieldcpu.h kutsuu __yield()-builtinia ilman <arm_acle.h>:ta,
+        # minkä Xcode 26:n clang tulkitsee virheeksi: lasketaan varoitukseksi.
         run: |
           cd build
           qmake ../kitsas/kitsas.pro CONFIG+=release \
             "QMAKE_APPLE_DEVICE_ARCHS=x86_64 arm64" \
             QMAKE_MACOSX_DEPLOYMENT_TARGET=13.0 \
+            "QMAKE_CXXFLAGS+=-Wno-error=implicit-function-declaration" \
             QMAKE_TARGET_BUNDLE_PREFIX=fi.kitsas.mcp \
             ICON=$PWD/kitsas.icns
           make -j"$(sysctl -n hw.ncpu)"
