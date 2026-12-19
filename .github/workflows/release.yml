@@ -181,6 +181,9 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string ${{ steps.versio.outputs.nimi }}" "$app/Contents/Info.plist" 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ steps.versio.outputs.nimi }}" "$app/Contents/Info.plist"
           macdeployqt "$app" -verbose=1
+          # Kitsas käyttää vain SQLiteä: poistetaan ajurit, joiden kirjastoja ei ole paketissa
+          rm -f "$app"/Contents/PlugIns/sqldrivers/libqsqlmimer.dylib "$app"/Contents/PlugIns/sqldrivers/libqsqlodbc.dylib "$app"/Contents/PlugIns/sqldrivers/libqsqlpsql.dylib
+          ls "$app"/Contents/PlugIns/sqldrivers
           # Ei Apple-kehittäjätunnusta: ad hoc -allekirjoitus, jotta sovellus käynnistyy Apple Siliconilla
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
