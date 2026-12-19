@@ -1,7 +1,8 @@
-# Kitsas (oma build, MCP) – julkaisu Windowsille ja Fedoralle
+# Kitsas (oma build, MCP) – julkaisu Windowsille, macOS:lle ja Fedoralle
 #
 # - windows: Qt 6 + MSVC, windeployqt, zip ja Inno Setup -asennusohjelma
 #   (asennus/kitsas.iss)
+# - macos:   universaali (arm64 + x86_64) Kitsas.app, macdeployqt ja dmg
 # - fedora:  RPM-paketti Fedora-kontissa (asennus/kitsas.spec)
 # - release: kun puskettu tagi alkaa "v" (esim. v1.0-mcp), kokoaa tiedostot
 #   GitHub-releaseen
@@ -123,6 +124,79 @@ jobs:
             dist/*-asennus.exe
           retention-days: 30
 
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: mac
+          target: desktop
+          arch: clang_64
+          modules: 'qtwebengine qtpdf qtpositioning qtwebchannel qt5compat'
+          cache: true
+
+      - name: Versio
+        id: versio
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then n="${{ github.ref_name }}"
+          else n="${{ github.ref_name }}-$(echo ${{ github.sha }} | cut -c1-7)"; fi
+          echo "nimi=$(echo "$n" | tr -c 'A-Za-z0-9._\n-' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Kuvake
+        run: |
+          src=mac/kitsas/Images.xcassets/AppIcon.appiconset/icon_512x512@2.png
+          mkdir -p build/kitsas.iconset
+          for s in 16 32 128 256 512; do
+            sips -z $s $s "$src" --out build/kitsas.iconset/icon_${s}x${s}.png >/dev/null
+            d=$((s*2)); sips -z $d $d "$src" --out build/kitsas.iconset/icon_${s}x${s}@2x.png >/dev/null
+          done
+          iconutil -c icns build/kitsas.iconset -o build/kitsas.icns
+
+      - name: Käännös
+        run: |
+          cd build
+          qmake ../kitsas/kitsas.pro CONFIG+=release \
+            "QMAKE_APPLE_DEVICE_ARCHS=x86_64 arm64" \
+            QMAKE_MACOSX_DEPLOYMENT_TARGET=13.0 \
+            QMAKE_TARGET_BUNDLE_PREFIX=fi.kitsas.mcp \
+            ICON=$PWD/kitsas.icns
+          make -j"$(sysctl -n hw.ncpu)"
+
+      - name: Paketointi
+        run: |
+          mkdir -p dist/dmg
+          cp -R build/kitsas.app dist/dmg/Kitsas.app
+          app=dist/dmg/Kitsas.app
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName Kitsas" "$app/Contents/Info.plist" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :CFBundleName string Kitsas" "$app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string ${{ steps.versio.outputs.nimi }}" "$app/Contents/Info.plist" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ steps.versio.outputs.nimi }}" "$app/Contents/Info.plist"
+          macdeployqt "$app" -verbose=1
+          # Ei Apple-kehittäjätunnusta: ad hoc -allekirjoitus, jotta sovellus käynnistyy Apple Siliconilla
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          lipo -info "$app/Contents/MacOS/kitsas"
+          mkdir -p "dist/dmg/Lisenssit"
+          cp LICENSE README.md dist/dmg/Lisenssit/
+          cp -R asennus/lisenssit/. dist/dmg/Lisenssit/
+          ln -s /Applications dist/dmg/Applications
+          hdiutil create -volname "Kitsas" -srcfolder dist/dmg -ov -format UDZO \
+            "dist/kitsas-${{ steps.versio.outputs.nimi }}-macos.dmg"
+          ls -l dist
+
+      - name: Artefakti
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.dmg
+          retention-days: 30
+
   fedora:
     runs-on: ubuntu-latest
     container: fedora:latest
@@ -174,7 +248,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: [windows, fedora]
+    needs: [windows, macos, fedora]
     runs-on: ubuntu-latest
 
     steps:
@@ -189,6 +263,7 @@ jobs:
           files: |
             dist/*-asennus.exe
             dist/*.zip
+            dist/*.dmg
             dist/*.rpm
           name: Kitsas ${{ github.ref_name }}
           body: |
@@ -200,13 +275,19 @@ jobs:
             Tätä julkaisua vastaava lähdekoodi on tagissa ${{ github.ref_name }}
             (Source code -paketit alla). Windows-paketin kolmansien osapuolten
             komponenttien (Qt, OpenJPEG, MSVC-ajonaikaiset kirjastot) lisenssit ovat
-            asennuskansion lisenssit-hakemistossa.
+            asennuskansion lisenssit-hakemistossa, macOS-paketissa dmg:n Lisenssit-kansiossa.
 
             **Windows:** aja kitsas-…-asennus.exe. Jos koneella on virallinen Kitsas,
             poista se ensin. Asetukset ja pilvikirjautuminen säilyvät.
             Vaihtoehtoisesti pura zip ja käynnistä kitsas.exe.
             Asennusohjelmaa ei ole allekirjoitettu, joten Windows SmartScreen
             varoittaa ensimmäisellä kerralla (Lisätietoja → Suorita silti).
+
+            **macOS (13 Ventura tai uudempi, Apple Silicon ja Intel):** avaa
+            kitsas-…-macos.dmg ja vedä Kitsas Ohjelmat-kansioon. Sovellusta ei ole
+            notarisoitu, joten macOS estää ensimmäisen käynnistyksen: avaa
+            Järjestelmäasetukset → Tietosuoja ja turvallisuus → Avaa silti, tai aja
+            Päätteessä `xattr -dr com.apple.quarantine /Applications/Kitsas.app`.
 
             **Fedora:** `sudo dnf install ./kitsas-*.rpm`. Komento on `kitsas`,
             ja sovellusvalikkoon tulee Kitsas. Paketti on käännetty uusimmalle
